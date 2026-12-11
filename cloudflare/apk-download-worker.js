@@ -19,11 +19,32 @@ const DEFAULT_APK_URL =
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const apkUrl = (env && env.APK_URL ? String(env.APK_URL).trim() : "") || DEFAULT_APK_URL;
+    const candidateApkUrl = (env && env.APK_URL ? String(env.APK_URL).trim() : "") || DEFAULT_APK_URL;
+    const apkUrl = /^https:\/\/[a-zA-Z0-9.-]+/.test(candidateApkUrl) ? candidateApkUrl : DEFAULT_APK_URL;
+
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("Method Not Allowed", {
+        status: 405,
+        headers: {
+          "content-type": "text/plain; charset=UTF-8",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY"
+        }
+      });
+    }
 
     // Endpoint langsung untuk mengunduh APK sisgo-public.apk
     if (url.pathname === "/download") {
-      return Response.redirect(apkUrl, 302);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: apkUrl,
+          "Cache-Control": "no-store",
+          "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer"
+        }
+      });
     }
 
     const html = `<!DOCTYPE html>
@@ -375,7 +396,16 @@ export default {
 </html>`;
 
     return new Response(html, {
-      headers: { "content-type": "text/html; charset=UTF-8" }
+      headers: {
+        "content-type": "text/html; charset=UTF-8",
+        "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "content-security-policy":
+          "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'"
+      }
     });
   }
 };

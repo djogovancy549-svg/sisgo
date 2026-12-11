@@ -4,6 +4,7 @@ import com.example.data.model.MetricsSnapshot
 import com.example.data.model.PresentationTopic
 import com.example.data.model.PublicAiAnalysisResult
 import com.example.data.model.PublicShowcaseData
+import com.example.security.CyberSecurityGuard
 import java.util.Locale
 import kotlin.math.max
 
@@ -20,6 +21,9 @@ object SmartSekarEngine {
         topic: PresentationTopic,
         customQuestion: String = ""
     ): PublicAiAnalysisResult {
+        val sanitizedQuestion = CyberSecurityGuard.redactPotentialPii(
+            CyberSecurityGuard.sanitizeUserInput(customQuestion, maxLength = 220)
+        )
         val scope = if (summary.unitFilter == "ALL") "Seluruh Unit Layanan RSUD Aeramo" else summary.unitFilter
         val sortedUnsurs = summary.unsurScores.sortedByDescending { it.ikmScore }
         val strongest = sortedUnsurs.firstOrNull()
@@ -60,7 +64,7 @@ object SmartSekarEngine {
             )
         }
 
-        val cleanQ = customQuestion.trim().lowercase(Locale.ROOT)
+        val cleanQ = sanitizedQuestion.trim().lowercase(Locale.ROOT)
         if (topic == PresentationTopic.CUSTOM && cleanQ.isNotEmpty()) {
             return buildCustomAnswer(cleanQ, summary, scope, sortedUnsurs, snapshot, gapToA, trendDelta)
         }

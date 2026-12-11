@@ -16,6 +16,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import androidx.core.content.FileProvider
 import com.example.data.model.PublicShowcaseData
+import com.example.security.CyberSecurityGuard
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -23,6 +24,11 @@ import java.util.Date
 import java.util.Locale
 
 object ExecutivePdfExporter {
+
+    private fun safePdfText(raw: String?, maxLen: Int = 400): String {
+        val cleaned = CyberSecurityGuard.sanitizeUserInput(raw, maxLen)
+        return CyberSecurityGuard.redactPotentialPii(cleaned)
+    }
 
     fun buildPdfFile(context: Context, data: PublicShowcaseData): File {
         val doc = PdfDocument()
@@ -81,7 +87,7 @@ object ExecutivePdfExporter {
         canvas.drawLine(40f, y, 555f, y, linePaint)
         y += 18f
 
-        val scope = if (data.unitFilter == "ALL") "Semua Unit Layanan" else data.unitFilter
+        val scope = if (data.unitFilter == "ALL") "Semua Unit Layanan" else safePdfText(data.unitFilter, 60)
         val printDate = SimpleDateFormat("dd MMMM yyyy, HH:mm", Locale("id", "ID")).format(Date())
         canvas.drawText("Cakupan: $scope   |   Dicetak: $printDate", 40f, y, subtitlePaint)
         y += 22f
@@ -96,7 +102,7 @@ object ExecutivePdfExporter {
 
         val ikmStr = if (data.totalResponden > 0) String.format(Locale("id", "ID"), "%.2f", data.avgIkm) else "--"
         canvas.drawText("SKOR IKM TERVERIFIKASI ($scope)", 56f, y + 20f, goldText)
-        canvas.drawText("$ikmStr / 100  •  MUTU ${data.mutuGrade} (${data.mutuLabel})", 56f, y + 44f, whiteTitle)
+        canvas.drawText("$ikmStr / 100  •  MUTU ${safePdfText(data.mutuGrade, 6)} (${safePdfText(data.mutuLabel, 30)})", 56f, y + 44f, whiteTitle)
         canvas.drawText(
             "Responden: ${data.totalResponden}   |   Kepuasan: ${data.kepuasanRate.toInt()}%   |   Keramahan Staf: ${data.keramahanRate.toInt()}%",
             56f,
@@ -108,7 +114,7 @@ object ExecutivePdfExporter {
         // Sekar Insight
         canvas.drawText("Ringkasan Cerdas SISEKAR:", 40f, y, sectionPaint)
         y += 14f
-        y = drawWrappedText(canvas, data.sekarInsight, 40f, y, 515f, bodyPaint, 14f)
+        y = drawWrappedText(canvas, safePdfText(data.sekarInsight, 520), 40f, y, 515f, bodyPaint, 14f)
         y += 14f
 
         // 9 Unsur Table
@@ -118,7 +124,7 @@ object ExecutivePdfExporter {
         val emeraldPaint = Paint(boldBodyPaint).apply { color = emerald }
 
         data.unsurScores.forEach { unsur ->
-            canvas.drawText("${unsur.code}  ${unsur.publicLabel}", 44f, y, boldBodyPaint)
+            canvas.drawText("${safePdfText(unsur.code, 8)}  ${safePdfText(unsur.publicLabel, 64)}", 44f, y, boldBodyPaint)
             canvas.drawText(
                 "Skor: ${String.format(Locale("id", "ID"), "%.2f", unsur.avgScore)} / 4.00",
                 330f,
@@ -142,10 +148,10 @@ object ExecutivePdfExporter {
             y += 15f
             data.unitHighlights.take(5).forEachIndexed { idx, unit ->
                 if (y < 785f) {
-                    canvas.drawText("#${idx + 1}  ${unit.unit}", 44f, y, boldBodyPaint)
+                    canvas.drawText("#${idx + 1}  ${safePdfText(unit.unit, 48)}", 44f, y, boldBodyPaint)
                     canvas.drawText("${unit.responden} resp.", 350f, y, bodyPaint)
                     canvas.drawText(
-                        "IKM ${String.format(Locale("id", "ID"), "%.2f", unit.avgIkm)} (Mutu ${unit.mutuGrade})",
+                        "IKM ${String.format(Locale("id", "ID"), "%.2f", unit.avgIkm)} (Mutu ${safePdfText(unit.mutuGrade, 6)})",
                         430f,
                         y,
                         emeraldPaint
@@ -167,8 +173,10 @@ object ExecutivePdfExporter {
 
         doc.finishPage(page)
 
-        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
-        val outFile = File(dir, "Ringkasan_Eksekutif_SISEKAR_RSUD_Aeramo.pdf")
+        val outFile = CyberSecurityGuard.resolveConfinedReportFile(
+            context.cacheDir,
+            "Ringkasan_Eksekutif_SISEKAR_RSUD_Aeramo.pdf"
+        )
         FileOutputStream(outFile).use { fos ->
             doc.writeTo(fos)
         }
@@ -212,7 +220,7 @@ object ExecutivePdfExporter {
                     }
                     callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
                 } catch (e: Exception) {
-                    callback.onWriteFailed(e.message)
+                    callback.onWriteFailed("Gagal menulis berkas PDF.")
                 }
             }
         }
@@ -220,20 +228,22 @@ object ExecutivePdfExporter {
     }
 
     fun sharePdf(context: Context, data: PublicShowcaseData) {
-        val pdfFile = buildPdfFile(context, data)
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            pdfFile
-        )
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Ringkasan Eksekutif IKM • RSUD Aeramo")
-            putExtra(Intent.EXTRA_TEXT, "Terlampir Ringkasan Eksekutif Indeks Kepuasan Masyarakat RSUD Aeramo Kabupaten Nagekeo (Zero PII).")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching {
+            val pdfFile = buildPdfFile(context, data)
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                pdfFile
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Ringkasan Eksekutif IKM • RSUD Aeramo")
+                putExtra(Intent.EXTRA_TEXT, "Terlampir Ringkasan Eksekutif Indeks Kepuasan Masyarakat RSUD Aeramo Kabupaten Nagekeo (Zero PII).")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Bagikan Laporan PDF RSUD Aeramo"))
         }
-        context.startActivity(Intent.createChooser(intent, "Bagikan Laporan PDF RSUD Aeramo"))
     }
 
     private fun drawWrappedText(

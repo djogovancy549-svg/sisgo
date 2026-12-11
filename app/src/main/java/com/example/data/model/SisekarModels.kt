@@ -14,6 +14,17 @@ data class GasPingResponse(
 data class GasShowcaseResponse(
     val success: Boolean = false,
     val data: PublicShowcaseDto? = null,
+    val visitorAnalytics: VisitorAnalyticsDto? = null,
+    val analytics: VisitorAnalyticsDto? = null,
+    val message: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class GasVisitorAnalyticsResponse(
+    val success: Boolean = false,
+    val data: VisitorAnalyticsDto? = null,
+    val visitorAnalytics: VisitorAnalyticsDto? = null,
+    val analytics: VisitorAnalyticsDto? = null,
     val message: String? = null
 )
 
@@ -35,29 +46,145 @@ data class PublicShowcaseDto(
     val topUnit: TopUnitDto? = null,
     val sekarInsight: String? = null,
     val lastUpdated: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val visitorAnalytics: VisitorAnalyticsDto? = null,
+    val visitorStats: VisitorAnalyticsDto? = null,
+    val analytics: VisitorAnalyticsDto? = null,
+    val visitors: VisitorAnalyticsDto? = null,
+    val totalVisitors: Int? = null,
+    val todayVisitors: Int? = null,
+    val webVisitors: Int? = null,
+    val androidVisitors: Int? = null
 ) {
-    fun toDomain(): PublicShowcaseData = PublicShowcaseData(
-        unitFilter = unitFilter?.takeIf { it.isNotBlank() } ?: "ALL",
-        totalResponden = totalResponden ?: 0,
-        avgIkm = avgIkm ?: 0.0,
-        mutuGrade = mutuGrade?.takeIf { it.isNotBlank() } ?: "-",
-        mutuLabel = mutuLabel?.takeIf { it.isNotBlank() } ?: "Belum Ada Data",
-        kepuasanRate = kepuasanRate ?: 0.0,
-        keramahanRate = keramahanRate ?: 0.0,
-        unsurScores = unsurScores.orEmpty().map { it.toDomain() },
-        unitHighlights = unitHighlights.orEmpty().map { it.toDomain() },
-        availableUnits = availableUnits.orEmpty().filter { it.isNotBlank() },
-        top3Highlights = top3Highlights.orEmpty().map { it.toDomain() },
-        trendMonthly = trendMonthly.orEmpty().map { it.toDomain() },
-        trendWeekly = trendWeekly.orEmpty().map { it.toDomain() },
-        topUnit = topUnit?.takeIf { !it.unit.isNullOrBlank() }?.toDomain(),
-        sekarInsight = sekarInsight?.takeIf { it.isNotBlank() }
-            ?: "RSUD Aeramo terus berkomitmen menghadirkan pelayanan kesehatan yang transparan, ramah, dan terukur bagi masyarakat Kabupaten Nagekeo.",
-        lastUpdated = lastUpdated?.takeIf { it.isNotBlank() } ?: "-",
-        error = error
-    )
+    fun toDomain(): PublicShowcaseData {
+        val rawVisitor = visitorAnalytics ?: visitorStats ?: analytics ?: visitors
+        val resolvedVisitors = rawVisitor?.toDomain() ?: if (
+            totalVisitors != null || todayVisitors != null || webVisitors != null || androidVisitors != null
+        ) {
+            val web = webVisitors ?: 0
+            val android = androidVisitors ?: 0
+            val total = totalVisitors ?: (web + android)
+            PortalVisitorAnalytics(
+                totalVisits = total,
+                todayVisits = todayVisitors ?: 0,
+                webVisits = web,
+                androidVisits = android,
+                isServerSynced = true
+            )
+        } else {
+            PortalVisitorAnalytics()
+        }
+
+        return PublicShowcaseData(
+            unitFilter = unitFilter?.takeIf { it.isNotBlank() } ?: "ALL",
+            totalResponden = totalResponden ?: 0,
+            avgIkm = avgIkm ?: 0.0,
+            mutuGrade = mutuGrade?.takeIf { it.isNotBlank() } ?: "-",
+            mutuLabel = mutuLabel?.takeIf { it.isNotBlank() } ?: "Belum Ada Data",
+            kepuasanRate = kepuasanRate ?: 0.0,
+            keramahanRate = keramahanRate ?: 0.0,
+            unsurScores = unsurScores.orEmpty().map { it.toDomain() },
+            unitHighlights = unitHighlights.orEmpty().map { it.toDomain() },
+            availableUnits = availableUnits.orEmpty().filter { it.isNotBlank() },
+            top3Highlights = top3Highlights.orEmpty().map { it.toDomain() },
+            trendMonthly = trendMonthly.orEmpty().map { it.toDomain() },
+            trendWeekly = trendWeekly.orEmpty().map { it.toDomain() },
+            topUnit = topUnit?.takeIf { !it.unit.isNullOrBlank() }?.toDomain(),
+            sekarInsight = sekarInsight?.takeIf { it.isNotBlank() }
+                ?: "RSUD Aeramo terus berkomitmen menghadirkan pelayanan kesehatan yang transparan, ramah, dan terukur bagi masyarakat Kabupaten Nagekeo.",
+            lastUpdated = lastUpdated?.takeIf { it.isNotBlank() } ?: "-",
+            error = error,
+            visitorAnalytics = resolvedVisitors
+        )
+    }
 }
+
+@JsonClass(generateAdapter = true)
+data class VisitorAnalyticsDto(
+    val totalVisits: Int? = null,
+    val totalVisitors: Int? = null,
+    val total: Int? = null,
+    val todayVisits: Int? = null,
+    val todayVisitors: Int? = null,
+    val today: Int? = null,
+    val weekVisits: Int? = null,
+    val monthVisits: Int? = null,
+    val webVisits: Int? = null,
+    val webVisitors: Int? = null,
+    val web: Int? = null,
+    val androidVisits: Int? = null,
+    val androidVisitors: Int? = null,
+    val android: Int? = null,
+    val mobileVisits: Int? = null,
+    val lastVisitAt: String? = null,
+    val lastUpdated: String? = null,
+    val dailyTrend: List<VisitorTrendDto>? = null,
+    val daily: List<VisitorTrendDto>? = null,
+    val trend: List<VisitorTrendDto>? = null,
+    val byPlatform: List<VisitorPlatformDto>? = null,
+    val byUnit: List<VisitorPlatformDto>? = null
+) {
+    fun toDomain(): PortalVisitorAnalytics {
+        val platformWeb = byPlatform.orEmpty()
+            .firstOrNull { (it.label ?: it.name ?: "").contains("web", ignoreCase = true) }
+            ?.let { it.count ?: it.visits ?: 0 }
+        val platformAndroid = byPlatform.orEmpty()
+            .firstOrNull { (it.label ?: it.name ?: "").contains("android", ignoreCase = true) }
+            ?.let { it.count ?: it.visits ?: 0 }
+
+        val resolvedWeb = webVisits ?: webVisitors ?: web ?: platformWeb ?: 0
+        val resolvedAndroid = androidVisits ?: androidVisitors ?: android ?: mobileVisits ?: platformAndroid ?: 0
+        val resolvedTotal = totalVisits ?: totalVisitors ?: total ?: (resolvedWeb + resolvedAndroid)
+        val resolvedToday = todayVisits ?: todayVisitors ?: today ?: 0
+
+        val trendList = (dailyTrend ?: daily ?: trend).orEmpty().map {
+            VisitorTrendPoint(
+                label = it.label ?: it.date ?: "-",
+                total = it.total ?: it.count ?: it.visits ?: ((it.web ?: 0) + (it.android ?: 0)),
+                web = it.web ?: 0,
+                android = it.android ?: 0
+            )
+        }
+        val unitList = byUnit.orEmpty().map {
+            VisitorUnitStat(
+                unit = it.name ?: it.label ?: "-",
+                visits = it.count ?: it.visits ?: 0
+            )
+        }.filter { it.unit.isNotBlank() && it.unit != "-" }
+
+        return PortalVisitorAnalytics(
+            totalVisits = resolvedTotal,
+            todayVisits = resolvedToday,
+            weekVisits = weekVisits ?: 0,
+            monthVisits = monthVisits ?: 0,
+            webVisits = resolvedWeb,
+            androidVisits = resolvedAndroid,
+            lastUpdated = lastVisitAt ?: lastUpdated ?: "",
+            dailyTrend = trendList,
+            topVisitedUnits = unitList,
+            isServerSynced = true
+        )
+    }
+}
+
+@JsonClass(generateAdapter = true)
+data class VisitorTrendDto(
+    val label: String? = null,
+    val date: String? = null,
+    val total: Int? = null,
+    val count: Int? = null,
+    val visits: Int? = null,
+    val web: Int? = null,
+    val android: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class VisitorPlatformDto(
+    val label: String? = null,
+    val name: String? = null,
+    val count: Int? = null,
+    val visits: Int? = null
+)
 
 @JsonClass(generateAdapter = true)
 data class UnsurScoreDto(
@@ -169,7 +296,35 @@ data class PublicShowcaseData(
     val sekarInsight: String = "RSUD Aeramo terus berkomitmen menghadirkan pelayanan kesehatan yang transparan, ramah, dan terukur bagi masyarakat Kabupaten Nagekeo.",
     val lastUpdated: String = "-",
     val error: String? = null,
-    val isPreviewMode: Boolean = false
+    val isPreviewMode: Boolean = false,
+    val visitorAnalytics: PortalVisitorAnalytics = PortalVisitorAnalytics()
+)
+
+data class PortalVisitorAnalytics(
+    val totalVisits: Int = 0,
+    val todayVisits: Int = 0,
+    val weekVisits: Int = 0,
+    val monthVisits: Int = 0,
+    val webVisits: Int = 0,
+    val androidVisits: Int = 0,
+    val localAndroidSessions: Int = 0,
+    val lastUpdated: String = "",
+    val dailyTrend: List<VisitorTrendPoint> = emptyList(),
+    val topVisitedUnits: List<VisitorUnitStat> = emptyList(),
+    val isServerSynced: Boolean = false,
+    val androidVisitLoggedOnServer: Boolean = false
+)
+
+data class VisitorTrendPoint(
+    val label: String = "",
+    val total: Int = 0,
+    val web: Int = 0,
+    val android: Int = 0
+)
+
+data class VisitorUnitStat(
+    val unit: String = "",
+    val visits: Int = 0
 )
 
 data class UnsurScore(
@@ -243,8 +398,10 @@ data class PortalConnectionConfig(
     val isPreviewMode: Boolean = false
 ) {
     companion object {
-        const val DEFAULT_GAS_WEB_APP_URL =
+        const val PREVIOUS_GAS_WEB_APP_URL =
             "https://script.google.com/macros/s/AKfycbwJkdWP7q89QwlZIe7gFwv0b9YmGkd4XgcB00pqy1yesJ-L_KPxTeTJyDLVvItXdvlMzw/exec"
+        const val DEFAULT_GAS_WEB_APP_URL =
+            "https://script.google.com/macros/s/AKfycbxhD0znpidXXHvMGZ5WFfq4Yqj6DieXMJPulwOOlVvltHaU_W8JIVSvAHGmIaMMGdAurw/exec"
         const val DEFAULT_WORKER_URL = "https://public-sisekar.cvebi.workers.dev"
         const val DEFAULT_PROJECT_ID = "RSUD_AERAMO_SISEKAR"
         const val RSUD_LOGO_URL = "https://drive.google.com/thumbnail?id=150MyTqbMGNWB8oNbs8zfS9R9oTDpDv91"

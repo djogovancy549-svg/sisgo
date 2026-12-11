@@ -1,12 +1,18 @@
 package com.example.data.remote
 
+import com.example.BuildConfig
 import com.example.data.model.GasPingResponse
 import com.example.data.model.GasShowcaseResponse
+import com.example.data.model.GasVisitorAnalyticsResponse
 import com.example.data.model.WorkerAiResponse
 import com.example.data.model.WorkerRequest
+import com.example.security.CyberSecurityGuard
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import okhttp3.ConnectionSpec
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -16,6 +22,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Query
 import retrofit2.http.Url
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 interface SisekarApiService {
@@ -30,8 +37,27 @@ interface SisekarApiService {
     suspend fun getPublicShowcase(
         @Url fullUrl: String,
         @Query("action") action: String = "get_public_showcase",
-        @Query("unit") unit: String = "ALL"
+        @Query("unit") unit: String = "ALL",
+        @Query("platform") platform: String = "android",
+        @Query("source") source: String = "android_app",
+        @Query("channel") channel: String = "android"
     ): GasShowcaseResponse
+
+    @GET
+    suspend fun getVisitorAnalytics(
+        @Url fullUrl: String,
+        @Query("action") action: String = "get_visitor_analytics",
+        @Query("platform") platform: String = "android"
+    ): GasVisitorAnalyticsResponse
+
+    @GET
+    suspend fun trackPortalVisit(
+        @Url fullUrl: String,
+        @Query("action") action: String = "track_visit",
+        @Query("platform") platform: String = "android",
+        @Query("source") source: String = "android_app",
+        @Query("unit") unit: String = "ALL"
+    ): ResponseBody
 
     @POST
     suspend fun analyzePublicAiWorker(
@@ -50,15 +76,37 @@ object SisekarNetworkClient {
             .build()
     }
 
+    /**
+     * Memastikan seluruh permintaan & pengalihan HTTP hanya menuju domain resmi terizinkan via HTTPS.
+     */
+    private val securityEndpointInterceptor = Interceptor { chain ->
+        val req = chain.request()
+        val urlStr = req.url.toString()
+        if (!CyberSecurityGuard.isAllowedApiEndpoint(urlStr)) {
+            throw IOException("Koneksi diblokir oleh kebijakan keamanan: tujuan tidak masuk daftar domain resmi HTTPS.")
+        }
+        val hardenedRequest = req.newBuilder()
+            .header("X-Client-Platform", "android-sisekar")
+            .header("Accept", "application/json")
+            .build()
+        chain.proceed(hardenedRequest)
+    }
+
     private val okHttpClient: OkHttpClient by lazy {
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
+            redactHeader("X-Public-Key")
+            redactHeader("X-Activation-PIN")
+            redactHeader("Authorization")
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
         }
         OkHttpClient.Builder()
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
+            .addInterceptor(securityEndpointInterceptor)
+            .addNetworkInterceptor(securityEndpointInterceptor)
             .addInterceptor(logging)
             .build()
     }
@@ -73,19 +121,6 @@ object SisekarNetworkClient {
     }
 
     fun normalizeDriveImageUrl(raw: String?): String {
-        val value = raw?.trim().orEmpty()
-        if (value.isEmpty()) return ""
-        val pathRegex = Regex("/d/([a-zA-Z0-9_-]{15,})")
-        pathRegex.find(value)?.groupValues?.getOrNull(1)?.let { id ->
-            return "https://drive.google.com/thumbnail?id=$id&sz=w1200"
-        }
-        val queryRegex = Regex("[?&]id=([a-zA-Z0-9_-]{15,})")
-        queryRegex.find(value)?.groupValues?.getOrNull(1)?.let { id ->
-            return "https://drive.google.com/thumbnail?id=$id&sz=w1200"
-        }
-        if (Regex("^[a-zA-Z0-9_-]{20,}$").matches(value)) {
-            return "https://drive.google.com/thumbnail?id=$value&sz=w1200"
-        }
-        return value
+        return CyberSecurityGuard.sanitizeDriveImageUrl(raw)
     }
 }

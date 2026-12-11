@@ -18,6 +18,7 @@ const DEFAULTS = {
   TZ: 'Asia/Makassar',
   NUM_Q: 9,
   MAX_BODY_BYTES: 5 * 1024 * 1024, // 5 MB payload guard
+  MAX_ROWS: 5000,
 };
 
 const ASPEK_META = [
@@ -303,8 +304,9 @@ async function dispatchPublicAction(action, payload, env, projectId) {
 // ENGINE AGREGASI ZERO-PII (SESUAI CODE.GS & ANDROID SISEKAR)
 // =============================================================================
 function computePublicShowcase(payload) {
-  const unitFilter = String(payload.unitFilter || 'ALL').trim() || 'ALL';
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const unitFilter = sanitizeTextInput(String(payload.unitFilter || 'ALL'), 80) || 'ALL';
+  const rawRows = Array.isArray(payload.rows) ? payload.rows : [];
+  const rows = rawRows.slice(0, DEFAULTS.MAX_ROWS);
   const filterLower = unitFilter !== 'ALL' ? unitFilter.toLowerCase() : null;
 
   const N = DEFAULTS.NUM_Q;
@@ -505,8 +507,8 @@ function computePublicShowcase(payload) {
 // =============================================================================
 async function analyzePublicAi(payload, env) {
   const summary = payload.summary && typeof payload.summary === 'object' ? payload.summary : {};
-  const topic = String(payload.topic || 'executive').trim().toLowerCase() || 'executive';
-  const customQuestion = String(payload.customQuestion || '').trim().slice(0, 220);
+  const topic = sanitizeTextInput(String(payload.topic || 'executive'), 32).toLowerCase() || 'executive';
+  const customQuestion = sanitizeTextInput(String(payload.customQuestion || ''), 220);
 
   const ikm = Number(summary.avgIkm || 0);
   const responden = Number(summary.totalResponden || 0);
@@ -783,13 +785,28 @@ function timingSafeEqualStr(a, b) {
   return diff === 0;
 }
 
+function sanitizeTextInput(str, maxLen = 220) {
+  return String(str || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/(?:javascript|vbscript|data)\s*:/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, X-Project-ID, X-Public-Key, X-Activation-PIN',

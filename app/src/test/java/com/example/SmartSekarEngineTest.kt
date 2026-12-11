@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.model.PortalConnectionConfig
 import com.example.data.model.PresentationTopic
 import com.example.data.model.PublicShowcaseData
 import com.example.data.model.TopUnit
@@ -8,9 +9,12 @@ import com.example.data.model.UnitHighlight
 import com.example.data.model.UnsurScore
 import com.example.data.remote.SisekarNetworkClient
 import com.example.domain.SmartSekarEngine
+import com.example.security.CyberSecurityGuard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class SmartSekarEngineTest {
 
@@ -60,5 +64,44 @@ class SmartSekarEngineTest {
         val result = SmartSekarEngine.analyze(sampleSummary, PresentationTopic.CUSTOM, "Bagaimana kondisi fasilitas u8?")
         assertTrue(result.headline.contains("U8"))
         assertTrue(result.narrative.contains("Sarana dan Prasarana"))
+    }
+
+    @Test
+    fun cyberSecurityGuard_allowsOfficialEndpointsOnly() {
+        assertTrue(CyberSecurityGuard.isAllowedApiEndpoint(PortalConnectionConfig.DEFAULT_GAS_WEB_APP_URL))
+        assertTrue(CyberSecurityGuard.isAllowedApiEndpoint(PortalConnectionConfig.DEFAULT_WORKER_URL))
+        assertTrue(CyberSecurityGuard.isAllowedApiEndpoint("https://script.googleusercontent.com/macros/echo?user_content_key=abc"))
+
+        assertFalse(CyberSecurityGuard.isAllowedApiEndpoint("http://script.google.com/macros/s/abc/exec"))
+        assertFalse(CyberSecurityGuard.isAllowedApiEndpoint("https://127.0.0.1/admin"))
+        assertFalse(CyberSecurityGuard.isAllowedApiEndpoint("https://localhost:8443/api"))
+        assertFalse(CyberSecurityGuard.isAllowedApiEndpoint("https://evil.example.com/steal"))
+        assertFalse(CyberSecurityGuard.isAllowedApiEndpoint("https://user:pass@script.google.com/macros"))
+    }
+
+    @Test
+    fun cyberSecurityGuard_sanitizesInputAndRedactsPii() {
+        val dirty = "<script>alert(1)</script>  javascript:test   Halo   IGD \u0007 "
+        val cleaned = CyberSecurityGuard.sanitizeUserInput(dirty, 80)
+        assertFalse(cleaned.contains("<script>"))
+        assertFalse(cleaned.contains("javascript:"))
+        assertTrue(cleaned.contains("Halo IGD"))
+
+        val piiText = "Hubungi 081234567890 atau pasien@example.com NIK 5316010101900001"
+        val redacted = CyberSecurityGuard.redactPotentialPii(piiText)
+        assertFalse(redacted.contains("081234567890"))
+        assertFalse(redacted.contains("pasien@example.com"))
+        assertFalse(redacted.contains("5316010101900001"))
+    }
+
+    @Test
+    fun cyberSecurityGuard_confinesReportFileInsideReportsDirectory() {
+        val tempRoot = Files.createTempDirectory("sisekar_sec_test").toFile()
+        try {
+            val safeFile = CyberSecurityGuard.resolveConfinedReportFile(tempRoot, "../../outside.pdf")
+            assertTrue(safeFile.canonicalPath.contains("${java.io.File.separator}reports${java.io.File.separator}"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 }

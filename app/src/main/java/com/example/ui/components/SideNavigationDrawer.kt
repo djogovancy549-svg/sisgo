@@ -33,13 +33,16 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShowChart
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -118,15 +121,22 @@ fun SideNavigationDrawerContent(
     onSwitchUnsurChartMode: (UnsurChartMode) -> Unit,
     onSwitchTrendMode: (TrendMode) -> Unit,
     onOpenPresentation: (PresentationTopic) -> Unit,
+    onOpenSecurityCenter: () -> Unit,
     onPrintPdf: () -> Unit,
     onSharePdf: () -> Unit
 ) {
     val data = uiState.showcaseData
     var unitsExpanded by remember { mutableStateOf(false) }
 
+    val visitorCountLabel = when {
+        data.visitorAnalytics.totalVisits > 0 -> "${data.visitorAnalytics.totalVisits} Kunjungan"
+        data.visitorAnalytics.localAndroidSessions > 0 -> "${data.visitorAnalytics.localAndroidSessions} Sesi Android"
+        else -> "Web & Android"
+    }
+
     ModalDrawerSheet(
         drawerContainerColor = PorcelainBg,
-        modifier = Modifier.width(316.dp)
+        modifier = Modifier.width(320.dp)
     ) {
         Column(
             modifier = Modifier
@@ -134,7 +144,7 @@ fun SideNavigationDrawerContent(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
-            // Executive Civic Navy Header inside Drawer
+            // Classic Executive Civic Navy Header inside Drawer
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -277,6 +287,40 @@ fun SideNavigationDrawerContent(
                 )
 
                 DrawerNavItem(
+                    label = "Analitik Pengunjung Portal",
+                    subtitle = "Pantau akses Web & Android ($visitorCountLabel)",
+                    spec = JewelIconSpec(Icons.Rounded.Groups, Emerald600, EmeraldSoft, Emerald300, "Analitik Pengunjung"),
+                    selected = !isOnWelcomeScreen && uiState.activeDrawerSection == DashboardSection.VISITOR_ANALYTICS,
+                    onClick = {
+                        onCloseDrawer()
+                        onNavigateDashboardSection(DashboardSection.VISITOR_ANALYTICS)
+                    },
+                    modifier = Modifier.testTag("drawer_visitor_analytics_item")
+                )
+
+                DrawerNavItem(
+                    label = "Fakta Menarik & Sorotan",
+                    subtitle = "Temuan Unik untuk Diselidiki",
+                    spec = JewelIconSpec(Icons.Rounded.Lightbulb, JewelAmber, GoldSoft, Gold400, "Sorotan"),
+                    selected = !isOnWelcomeScreen && uiState.activeDrawerSection == DashboardSection.DISCOVERY,
+                    onClick = {
+                        onCloseDrawer()
+                        onNavigateDashboardSection(DashboardSection.DISCOVERY)
+                    }
+                )
+
+                DrawerNavItem(
+                    label = "Cari & Eksplorasi Data",
+                    subtitle = "Telusuri Indikator U1–U9 & Unit",
+                    spec = JewelIconSpec(Icons.Rounded.Search, JewelSky, JewelSkySoft, JewelSkyGlow, "Eksplorasi"),
+                    selected = !isOnWelcomeScreen && uiState.activeDrawerSection == DashboardSection.EXPLORE,
+                    onClick = {
+                        onCloseDrawer()
+                        onNavigateDashboardSection(DashboardSection.EXPLORE)
+                    }
+                )
+
+                DrawerNavItem(
                     label = "Keunggulan Suara Pasien",
                     subtitle = "3 Aspek Paling Diapresiasi",
                     spec = JewelIconSpec(Icons.Rounded.AutoAwesome, Emerald600, EmeraldSoft, Emerald300, "Keunggulan"),
@@ -299,7 +343,7 @@ fun SideNavigationDrawerContent(
                     modifier = Modifier.testTag("drawer_unsur_item")
                 )
 
-                // Interactive Chart Mode Quick Switch right inside the Drawer
+                // Quick inline switch for 9 Unsur Chart Mode
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -366,9 +410,9 @@ fun SideNavigationDrawerContent(
                     }
                 )
 
-                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 6.dp))
+                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 4.dp))
 
-                // Interactive Expandable Unit Filter Section inside Drawer
+                // Expandable Classic Vertical Unit Filter Accordion inside Drawer
                 Surface(
                     color = Color.White,
                     shape = RoundedCornerShape(16.dp),
@@ -425,7 +469,7 @@ fun SideNavigationDrawerContent(
                             ) {
                                 UnitFilterDrawerRow(
                                     name = "Semua Unit Layanan",
-                                    scoreText = String.format(Locale("id", "ID"), "%.1f", data.avgIkm),
+                                    scoreText = String.format(Locale("id", "ID"), "%.2f", data.avgIkm),
                                     isSelected = uiState.selectedUnit == "ALL",
                                     onClick = {
                                         onSelectUnit("ALL")
@@ -436,7 +480,7 @@ fun SideNavigationDrawerContent(
                                 data.unitHighlights.forEach { unit ->
                                     UnitFilterDrawerRow(
                                         name = unit.unit,
-                                        scoreText = String.format(Locale("id", "ID"), "%.1f", unit.avgIkm),
+                                        scoreText = String.format(Locale("id", "ID"), "%.2f", unit.avgIkm),
                                         isSelected = uiState.selectedUnit == unit.unit,
                                         onClick = {
                                             onSelectUnit(unit.unit)
@@ -450,10 +494,10 @@ fun SideNavigationDrawerContent(
                     }
                 }
 
-                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 6.dp))
+                HorizontalDivider(color = SlateBorder, modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    text = "PAPARAN & LAPORAN EKSEKUTIF",
+                    text = "AKSI EKSEKUTIF",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkMuted,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -534,21 +578,39 @@ fun SideNavigationDrawerContent(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
+
+                // Interactive Security & Zero-PII verification pill inside Drawer
                 Surface(
                     color = SlateMuted,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    border = BorderStroke(1.dp, Emerald600.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onCloseDrawer()
+                            onOpenSecurityCenter()
+                        }
+                        .testTag("drawer_security_item")
                 ) {
                     Row(
                         modifier = Modifier.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = Emerald600, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Shield, contentDescription = "Keamanan Siber", tint = Emerald600, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "Zero PII • PermenPAN-RB No. 14/2017",
+                            text = "${uiState.securityPosture.shieldLevelLabel} • Zero PII",
                             style = MaterialTheme.typography.labelSmall,
-                            color = InkSecondary
+                            color = Navy850,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Detail",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Emerald600,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }
@@ -629,7 +691,7 @@ private fun QuickPillToggle(
             .clickable(onClick = onClick)
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -652,9 +714,9 @@ private fun UnitFilterDrawerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(if (isSelected) EmeraldSoft else SlateMuted)
-            .border(1.dp, if (isSelected) Emerald600 else SlateBorder, RoundedCornerShape(10.dp))
+            .border(1.dp, if (isSelected) Emerald600 else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -663,17 +725,16 @@ private fun UnitFilterDrawerRow(
         Text(
             text = name,
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             color = Navy850,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = scoreText,
+            text = "IKM $scoreText",
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) Emerald600 else InkMuted,
+            color = Emerald600,
             fontWeight = FontWeight.ExtraBold
         )
     }

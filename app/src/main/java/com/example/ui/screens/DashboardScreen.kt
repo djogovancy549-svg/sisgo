@@ -34,12 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Business
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.LocalHospital
-import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -97,9 +97,14 @@ import com.example.data.model.UnitHighlight
 import com.example.data.model.UnsurScore
 import com.example.data.remote.SisekarNetworkClient
 import com.example.ui.components.ColorfulIconBadge
+import com.example.ui.components.CuriositySpotlightCarousel
+import com.example.ui.components.DataExplorerSearchCard
+import com.example.ui.components.FlexBoxPortalMenuHub
 import com.example.ui.components.JewelIconSpec
+import com.example.ui.components.PortalVisitorAnalyticsCard
 import com.example.ui.components.SisekarJewelIcons
 import com.example.ui.components.TrendAreaChart
+import com.example.ui.components.UnitQuickFilterStrip
 import com.example.ui.components.UnsurBarChartList
 import com.example.ui.components.UnsurRadarChart
 import com.example.ui.theme.Emerald300
@@ -147,7 +152,11 @@ fun DashboardScreen(
     onNavigateWelcome: () -> Unit,
     onSelectUnit: (String) -> Unit,
     onRefresh: () -> Unit,
+    onRefreshVisitorAnalytics: () -> Unit,
+    onToggleFlexBoxMode: (Boolean) -> Unit,
+    onJumpSection: (DashboardSection) -> Unit,
     onOpenPresentation: (PresentationTopic) -> Unit,
+    onOpenSecurityCenter: () -> Unit,
     onOpenKpiDetail: (String) -> Unit,
     onOpenUnsurDetail: (UnsurScore) -> Unit,
     onOpenUnsurByCode: (String) -> Unit,
@@ -160,6 +169,9 @@ fun DashboardScreen(
     val scrollState = rememberScrollState()
 
     var kpiY by remember { mutableIntStateOf(0) }
+    var discoveryY by remember { mutableIntStateOf(0) }
+    var exploreY by remember { mutableIntStateOf(0) }
+    var visitorAnalyticsY by remember { mutableIntStateOf(0) }
     var top3Y by remember { mutableIntStateOf(0) }
     var unsurChartY by remember { mutableIntStateOf(0) }
     var trendChartY by remember { mutableIntStateOf(0) }
@@ -170,6 +182,9 @@ fun DashboardScreen(
             val targetPx = when (scrollTarget) {
                 DashboardSection.TOP -> 0
                 DashboardSection.KPI -> kpiY
+                DashboardSection.DISCOVERY -> discoveryY
+                DashboardSection.EXPLORE -> exploreY
+                DashboardSection.VISITOR_ANALYTICS -> visitorAnalyticsY
                 DashboardSection.TOP3 -> top3Y
                 DashboardSection.UNSUR_CHART, DashboardSection.UNSUR_BREAKDOWN -> unsurChartY
                 DashboardSection.TREND_CHART -> trendChartY
@@ -192,6 +207,7 @@ fun DashboardScreen(
                 onOpenDrawer = onOpenDrawer,
                 onSelectUnit = onSelectUnit,
                 onRefresh = onRefresh,
+                onOpenSecurityCenter = onOpenSecurityCenter,
                 onSharePdf = { ExecutivePdfExporter.sharePdf(context, data) }
             )
         }
@@ -253,6 +269,31 @@ fun DashboardScreen(
                 onPrintPdf = { ExecutivePdfExporter.printPdf(context, data) }
             )
 
+            // Interactive FlexBox Portal Menu Hub (FlowRow Bento Menu)
+            FlexBoxPortalMenuHub(
+                data = data,
+                activeSection = uiState.activeDrawerSection,
+                isFlexBoxExpanded = uiState.isFlexBoxMenuMode,
+                onToggleFlexBoxMode = onToggleFlexBoxMode,
+                onJumpSection = onJumpSection,
+                onOpenPresentation = onOpenPresentation,
+                onPrintPdf = { ExecutivePdfExporter.printPdf(context, data) }
+            )
+
+            // Interactive Horizontal Unit Quick Filter Strip with Per-Unit Colorful Icons
+            val unitScoreMap = remember(data.unitHighlights, data.avgIkm) {
+                buildMap {
+                    if (data.avgIkm > 0.0) put("ALL", data.avgIkm)
+                    data.unitHighlights.forEach { put(it.unit, it.avgIkm) }
+                }
+            }
+            UnitQuickFilterStrip(
+                selectedUnit = uiState.selectedUnit,
+                availableUnits = uiState.knownUnits,
+                unitScores = unitScoreMap,
+                onSelectUnit = onSelectUnit
+            )
+
             // 4 Colorful Interactive KPI Cards
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
@@ -272,6 +313,21 @@ fun DashboardScreen(
                 onOpenPresentation = { onOpenPresentation(PresentationTopic.EXECUTIVE) }
             )
 
+            // Interactive Curiosity Discovery Carousel
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    discoveryY = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                CuriositySpotlightCarousel(
+                    data = data,
+                    onOpenUnsurDetail = onOpenUnsurDetail,
+                    onOpenKpiDetail = onOpenKpiDetail,
+                    onOpenTrendDetail = onOpenTrendDetail,
+                    onOpenPresentation = onOpenPresentation
+                )
+            }
+
             // Top 3 Excellence Cards
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
@@ -281,6 +337,21 @@ fun DashboardScreen(
                 Top3HighlightsSection(
                     items = data.top3Highlights,
                     onClickItem = onOpenUnsurByCode
+                )
+            }
+
+            // Interactive Search & Data Explorer Card
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    exploreY = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                DataExplorerSearchCard(
+                    data = data,
+                    selectedUnit = uiState.selectedUnit,
+                    onOpenUnsurDetail = onOpenUnsurDetail,
+                    onSelectUnit = onSelectUnit,
+                    onOpenPresentation = onOpenPresentation
                 )
             }
 
@@ -383,8 +454,25 @@ fun DashboardScreen(
                 }
             }
 
+            // Portal Visitor Analytics Section (Web & Android)
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    visitorAnalyticsY = coords.positionInParent().y.roundToInt()
+                }
+            ) {
+                PortalVisitorAnalyticsCard(
+                    analytics = data.visitorAnalytics,
+                    isRefreshing = uiState.isRefreshingAnalytics,
+                    onRefreshAnalytics = onRefreshVisitorAnalytics,
+                    onSelectUnit = onSelectUnit
+                )
+            }
+
             // Official Zero PII Footer
-            DashboardFooter()
+            DashboardFooter(
+                shieldLabel = uiState.securityPosture.shieldLevelLabel,
+                onOpenSecurityCenter = onOpenSecurityCenter
+            )
         }
     }
 }
@@ -397,6 +485,7 @@ private fun DashboardTopBar(
     onOpenDrawer: () -> Unit,
     onSelectUnit: (String) -> Unit,
     onRefresh: () -> Unit,
+    onOpenSecurityCenter: () -> Unit,
     onSharePdf: () -> Unit
 ) {
     var unitMenuExpanded by remember { mutableStateOf(false) }
@@ -488,16 +577,24 @@ private fun DashboardTopBar(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(
+                        onClick = onOpenSecurityCenter,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .testTag("dashboard_security_button")
+                    ) {
+                        Icon(Icons.Rounded.Shield, contentDescription = "Pusat Keamanan Siber", tint = Emerald300)
+                    }
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(42.dp)) {
                         if (isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Emerald300, strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan data", tint = Color.White)
                         }
                     }
-                    IconButton(onClick = onSharePdf, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Bagikan PDF", tint = Emerald300)
+                    IconButton(onClick = onSharePdf, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Bagikan PDF", tint = Gold400)
                     }
                 }
             }
@@ -627,36 +724,42 @@ private fun DashboardHeroSection(
             }
             .padding(20.dp)
     ) {
-        val floatSpecs = listOf(
-            Triple(Icons.Rounded.MedicalServices, JewelSkyGlow, Offset(0.72f, 0.10f)),
-            Triple(Icons.Rounded.LocalHospital, Emerald300, Offset(0.86f, 0.56f)),
-            Triple(Icons.Rounded.Star, Gold400, Offset(0.54f, 0.14f)),
-            Triple(Icons.Rounded.Favorite, JewelRoseGlow, Offset(0.88f, 0.82f)),
-            Triple(Icons.Rounded.BarChart, JewelVioletGlow, Offset(0.60f, 0.72f)),
-            Triple(Icons.Rounded.Shield, JewelOrangeGlow, Offset(0.32f, 0.08f))
+        val floatAnchors = listOf(
+            Offset(0.72f, 0.08f),
+            Offset(0.88f, 0.54f),
+            Offset(0.54f, 0.12f),
+            Offset(0.87f, 0.80f),
+            Offset(0.60f, 0.72f),
+            Offset(0.32f, 0.06f),
+            Offset(0.08f, 0.24f),
+            Offset(0.42f, 0.36f),
+            Offset(0.14f, 0.82f),
+            Offset(0.76f, 0.32f)
         )
+        val floatSpecs = SisekarJewelIcons.heroFloatingDecorations
 
         BoxWithConstraints(modifier = Modifier.matchParentSize()) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
-            floatSpecs.forEachIndexed { idx, (ico, tint, anchor) ->
+            floatSpecs.forEachIndexed { idx, spec ->
+                val anchor = floatAnchors.getOrElse(idx) { Offset(0.5f, 0.5f) }
                 val dx = (if (idx % 2 == 0) 14f else -14f) * drift
                 val dy = (if (idx % 3 == 0) -16f else 12f) * drift
-                val rot = (if (idx % 2 == 0) 10f else -10f) * drift
+                val rot = (if (idx % 2 == 0) 12f else -12f) * drift
                 Box(
                     modifier = Modifier
                         .offset {
                             IntOffset((w * anchor.x + dx).roundToInt(), (h * anchor.y + dy).roundToInt())
                         }
                         .rotate(rot)
-                        .alpha(0.22f)
-                        .size(42.dp)
+                        .alpha(0.28f)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                        .background(spec.containerBg)
+                        .border(1.dp, spec.borderGlow.copy(alpha = 0.52f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(ico, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    Icon(spec.icon, contentDescription = null, tint = spec.tint, modifier = Modifier.size(21.dp))
                 }
             }
         }
@@ -976,58 +1079,84 @@ private fun KpiCard(
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Icon(
+                imageVector = iconSpec.icon,
+                contentDescription = null,
+                tint = accentColor.copy(alpha = 0.07f),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(accentColor)
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 12.dp, y = 10.dp)
+                    .size(72.dp)
             )
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ColorfulIconBadge(spec = iconSpec, boxSize = 36.dp, iconSize = 18.dp, cornerRadius = 11.dp)
-                }
-                Text(
-                    text = value,
-                    style = if (value.length > 8) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displayMedium,
-                    color = accentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(accentColor, iconSpec.borderGlow)
+                            )
+                        )
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ColorfulIconBadge(spec = iconSpec, boxSize = 36.dp, iconSize = 18.dp, cornerRadius = 11.dp)
+                    }
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "Detail →",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = value,
+                        style = if (value.length > 8) MaterialTheme.typography.titleLarge else MaterialTheme.typography.displayMedium,
                         color = accentColor,
-                        fontWeight = FontWeight.Bold
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Detail",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1308,6 +1437,17 @@ private fun UnsurBreakdownCard(
     onUnsurClick: (UnsurScore) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var sortMode by remember { mutableIntStateOf(0) } // 0 = Kode U1-U9, 1 = Tertinggi, 2 = Perlu Fokus
+    val displayedUnsurs = remember(unsurs, sortMode) {
+        when (sortMode) {
+            1 -> unsurs.sortedByDescending { it.ikmScore }
+            2 -> unsurs.sortedBy { it.ikmScore }
+            else -> unsurs
+        }
+    }
+    val bestCode = remember(unsurs) { unsurs.maxByOrNull { it.ikmScore }?.code }
+    val lowestCode = remember(unsurs) { unsurs.minByOrNull { it.ikmScore }?.code }
+
     Surface(
         color = Color.White,
         shape = RoundedCornerShape(22.dp),
@@ -1320,19 +1460,52 @@ private fun UnsurBreakdownCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Rincian Indikator 9 Unsur Pelayanan", style = MaterialTheme.typography.headlineMedium, color = Navy850)
-            Text("Setiap unsur memiliki ikon warna tersendiri — ketuk untuk rincian mutu", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text("Setiap unsur memiliki ikon warna tersendiri — urutkan atau ketuk untuk rincian mutu", style = MaterialTheme.typography.bodySmall, color = InkMuted)
 
-            if (unsurs.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Urutan U1–U9", "Skor Tertinggi", "Perlu Fokus").forEachIndexed { idx, label ->
+                    val selected = sortMode == idx
+                    Surface(
+                        color = if (selected) Navy850 else SlateMuted,
+                        shape = RoundedCornerShape(99.dp),
+                        border = BorderStroke(1.dp, if (selected) Navy850 else SlateBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .clickable { sortMode = idx }
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) Color.White else InkSecondary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (displayedUnsurs.isEmpty()) {
                 Text("Belum ada skor unsur layanan.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             } else {
-                unsurs.forEach { unsur ->
+                displayedUnsurs.forEach { unsur ->
                     val spec = SisekarJewelIcons.forUnsurCode(unsur.code)
+                    val isBest = unsur.code == bestCode && unsurs.size > 1
+                    val isLowest = unsur.code == lowestCode && unsurs.size > 1 && bestCode != lowestCode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(SlateMuted.copy(alpha = 0.55f))
-                            .border(1.dp, SlateBorder, RoundedCornerShape(14.dp))
+                            .background(if (isBest) EmeraldSoft.copy(alpha = 0.25f) else SlateMuted.copy(alpha = 0.55f))
+                            .border(
+                                width = if (isBest) 1.5.dp else 1.dp,
+                                color = if (isBest) Emerald600.copy(alpha = 0.45f) else SlateBorder,
+                                shape = RoundedCornerShape(14.dp)
+                            )
                             .clickable { onUnsurClick(unsur) }
                             .padding(11.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1340,12 +1513,25 @@ private fun UnsurBreakdownCard(
                     ) {
                         ColorfulIconBadge(spec = spec, boxSize = 38.dp, iconSize = 19.dp)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${unsur.code} • ${unsur.publicLabel}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Navy850
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "${unsur.code} • ${unsur.publicLabel}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Navy850,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isBest) {
+                                    Icon(Icons.Rounded.EmojiEvents, contentDescription = "Tertinggi", tint = JewelAmber, modifier = Modifier.size(14.dp))
+                                } else if (isLowest) {
+                                    Icon(Icons.Rounded.Flag, contentDescription = "Prioritas", tint = JewelOrangeGlow, modifier = Modifier.size(14.dp))
+                                }
+                            }
                             Text(
                                 text = unsur.label,
                                 style = MaterialTheme.typography.bodySmall,
@@ -1449,7 +1635,7 @@ private fun UnitLeaderboardCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(rankBg),
                             contentAlignment = Alignment.Center
@@ -1461,6 +1647,13 @@ private fun UnitLeaderboardCard(
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
+
+                        ColorfulIconBadge(
+                            spec = SisekarJewelIcons.forUnitName(unit.unit),
+                            boxSize = 36.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 11.dp
+                        )
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1550,12 +1743,18 @@ private fun SegmentedSwitch(
 }
 
 @Composable
-private fun DashboardFooter() {
+private fun DashboardFooter(
+    shieldLabel: String,
+    onOpenSecurityCenter: () -> Unit
+) {
     Surface(
         color = Navy850,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, Gold500.copy(alpha = 0.35f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpenSecurityCenter)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1568,7 +1767,7 @@ private fun DashboardFooter() {
             ) {
                 Icon(Icons.Rounded.VerifiedUser, contentDescription = "Zero PII", tint = Emerald300, modifier = Modifier.size(18.dp))
                 Text(
-                    text = "Jaminan Privasi Mutlak (Zero PII): Portal publik ini hanya menyajikan statistik agregat terverifikasi tanpa nama pasien, PIN, nomor kamar, atau saran mentah.",
+                    text = "$shieldLabel • Jaminan Privasi Mutlak (Zero PII): Ketuk untuk detail proteksi siber RSUD Aeramo.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFE2E8F0)
                 )

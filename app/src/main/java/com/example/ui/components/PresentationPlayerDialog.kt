@@ -560,7 +560,9 @@ fun PresentationPlayerDialog(
                 ) {
                     OutlinedTextField(
                         value = customInput,
-                        onValueChange = { customInput = it },
+                        onValueChange = { raw ->
+                            customInput = com.example.security.CyberSecurityGuard.sanitizeUserInput(raw, maxLength = 220)
+                        },
                         placeholder = { Text("Tanya biaya, fasilitas U8, unit terbaik...", style = MaterialTheme.typography.bodySmall) },
                         singleLine = true,
                         modifier = Modifier
@@ -569,8 +571,9 @@ fun PresentationPlayerDialog(
                     )
                     Button(
                         onClick = {
-                            val q = customInput.trim()
+                            val q = com.example.security.CyberSecurityGuard.sanitizeUserInput(customInput, maxLength = 220)
                             if (q.isNotEmpty()) {
+                                customInput = q
                                 onSubmitCustomQuestion(q)
                             }
                         },

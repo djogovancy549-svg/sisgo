@@ -23,6 +23,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.model.PresentationTopic
 import com.example.ui.components.DetailInfoDialog
 import com.example.ui.components.PresentationPlayerDialog
+import com.example.ui.components.SecurityStatusDialog
 import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.WelcomeScreen
@@ -38,6 +39,8 @@ private const val ROUTE_DASHBOARD = "dashboard"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Perlindungan anti-tapjacking: abaikan sentuhan saat layar tertutup overlay aplikasi lain
+        window.decorView.filterTouchesWhenObscured = true
         enableEdgeToEdge()
         setContent {
             SisekarAeramoTheme {
@@ -88,6 +91,7 @@ fun SisekarPortalApp(
                 onSwitchUnsurChartMode = { mode -> viewModel.switchUnsurChartMode(mode) },
                 onSwitchTrendMode = { mode -> viewModel.switchTrendMode(mode) },
                 onOpenPresentation = { topic -> viewModel.openPresentation(topic) },
+                onOpenSecurityCenter = { viewModel.openSecurityCenter() },
                 onPrintPdf = { ExecutivePdfExporter.printPdf(context, uiState.showcaseData) },
                 onSharePdf = { ExecutivePdfExporter.sharePdf(context, uiState.showcaseData) }
             )
@@ -107,7 +111,15 @@ fun SisekarPortalApp(
                             launchSingleTop = true
                         }
                     },
-                    onOpenPresentation = { viewModel.openPresentation(PresentationTopic.PROMO) }
+                    onOpenPresentation = { viewModel.openPresentation(PresentationTopic.PROMO) },
+                    onQuickJumpSection = { section ->
+                        viewModel.setActiveDrawerSection(section)
+                        pendingScrollSection = section
+                        navController.navigate(ROUTE_DASHBOARD) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenSecurityCenter = { viewModel.openSecurityCenter() }
                 )
             }
 
@@ -124,7 +136,14 @@ fun SisekarPortalApp(
                     },
                     onSelectUnit = { unit -> viewModel.selectUnit(unit) },
                     onRefresh = { viewModel.refreshCurrentView() },
+                    onRefreshVisitorAnalytics = { viewModel.refreshVisitorAnalytics() },
+                    onToggleFlexBoxMode = { enabled -> viewModel.setFlexBoxMenuMode(enabled) },
+                    onJumpSection = { section ->
+                        viewModel.setActiveDrawerSection(section)
+                        pendingScrollSection = section
+                    },
                     onOpenPresentation = { topic -> viewModel.openPresentation(topic) },
+                    onOpenSecurityCenter = { viewModel.openSecurityCenter() },
                     onOpenKpiDetail = { type -> viewModel.openKpiDetail(type) },
                     onOpenUnsurDetail = { unsur -> viewModel.openUnsurDetail(unsur) },
                     onOpenUnsurByCode = { code -> viewModel.openUnsurByCode(code) },
@@ -143,6 +162,14 @@ fun SisekarPortalApp(
             data = uiState.showcaseData,
             onSelectUnit = { unit -> viewModel.selectUnit(unit) },
             onDismiss = { viewModel.closeDetailModal() }
+        )
+    }
+
+    // Security Status & Zero-PII Center Modal
+    if (uiState.isSecurityDialogOpen) {
+        SecurityStatusDialog(
+            posture = uiState.securityPosture,
+            onDismiss = { viewModel.closeSecurityCenter() }
         )
     }
 
