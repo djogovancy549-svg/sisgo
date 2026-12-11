@@ -47,7 +47,7 @@ jobs:
       - name: Upload Artifact APK
         uses: actions/upload-artifact@v4
         with:
-          name: sisgo-public-apk
+          name: sisekarpublicportalapk-apk
           path: sisgo-public.apk
 
       - name: Publikasikan ke GitHub Release
