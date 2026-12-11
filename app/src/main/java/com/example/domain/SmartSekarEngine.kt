@@ -180,13 +180,14 @@ object SmartSekarEngine {
         trendDelta: Double
     ): PublicAiAnalysisResult {
         val matchedUnsur = when {
-            q.contains("biaya") || q.contains("tarif") || q.contains("u5") -> summary.unsurScores.find { it.code == "U5" }
+            q.contains("biaya") || q.contains("tarif") || q.contains("u4") -> summary.unsurScores.find { it.code == "U4" }
+            q.contains("kompeten") || q.contains("dokter") || q.contains("nakes") || q.contains("u5") -> summary.unsurScores.find { it.code == "U5" }
+            q.contains("informasi") || q.contains("penjelasan") || q.contains("u6") -> summary.unsurScores.find { it.code == "U6" }
             q.contains("fasilitas") || q.contains("sarana") || q.contains("u8") -> summary.unsurScores.find { it.code == "U8" }
             q.contains("ramah") || q.contains("sikap") || q.contains("perilaku") || q.contains("u7") -> summary.unsurScores.find { it.code == "U7" }
             q.contains("waktu") || q.contains("cepat") || q.contains("antre") || q.contains("u3") -> summary.unsurScores.find { it.code == "U3" }
             q.contains("syarat") || q.contains("u1") -> summary.unsurScores.find { it.code == "U1" }
             q.contains("prosedur") || q.contains("alur") || q.contains("u2") -> summary.unsurScores.find { it.code == "U2" }
-            q.contains("kompeten") || q.contains("dokter") || q.contains("u6") -> summary.unsurScores.find { it.code == "U6" }
             q.contains("aduan") || q.contains("keluhan") || q.contains("u9") -> summary.unsurScores.find { it.code == "U9" }
             else -> null
         }

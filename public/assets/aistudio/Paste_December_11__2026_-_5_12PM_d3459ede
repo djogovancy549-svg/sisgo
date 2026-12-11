@@ -1,0 +1,1695 @@
+/**
+ * ==============================================================================
+ * SISEKAR RSUD Aeramo - Core Business Logic & Licensing API (Cloudflare Worker)
+ * Runtime: Cloudflare Workers (ES Modules)
+ * ==============================================================================
+ * Bindings (wrangler.toml / Cloudflare Dashboard):
+ *  - KV Namespace : LICENSE_KV
+ *  - Secrets      : DATA_PASS, GEMINI_API_KEY (opsional untuk AI Gemini)
+ *  - Env Vars     : GEMINI_MODEL (default: gemini-2.5-flash), TZ (Asia/Makassar)
+ */
+
+const DEFAULTS = {
+  GEMINI_MODEL: 'gemini-2.5-flash',
+  TZ: 'Asia/Makassar',
+  NUM_Q: 9,
+  PIN_WARN_DAYS: 25,
+  PIN_AUTO_DELETE_DAYS: 60,
+  PIN_PRE_WARN_DAYS: 7,
+  PIN_PURGE_USED_DAYS: 0,
+  DAY_MS: 86400000,
+  MAX_BODY_BYTES: 5 * 1024 * 1024, // 5 MB payload guard
+};
+
+const ASPEK_META = [
+  { key: 'q1', short: 'Persyaratan', long: 'Persyaratan Pelayanan' },
+  { key: 'q2', short: 'Prosedur', long: 'Prosedur Pelayanan' },
+  { key: 'q3', short: 'Waktu Pelayanan', long: 'Waktu Pelayanan' },
+  { key: 'q4', short: 'Biaya/Tarif', long: 'Biaya / Tarif Pelayanan' },
+  { key: 'q5', short: 'Kompetensi Nakes', long: 'Kompetensi / NAKES' },
+  { key: 'q6', short: 'Informasi Medis', long: 'Pelayanan Informasi Medis' },
+  { key: 'q7', short: 'Perilaku Petugas', long: 'Perilaku & Keramahan Petugas' },
+  { key: 'q8', short: 'Fasilitas & Sarana', long: 'Fasilitas & Sarana Prasarana' },
+  { key: 'q9', short: 'Penanganan Keluhan', long: 'Penanganan Keluhan' },
+];
+
+const SARAN_AKSI = {
+  q1: 'Sederhanakan persyaratan dan pasang infonya (poster/QR) di loket pendaftaran agar pasien tidak bolak-balik melengkapi berkas.',
+  q2: 'Buat alur pelayanan bergambar yang mudah dipahami, dan tempatkan petugas penuntun pada jam ramai.',
+  q3: 'Tinjau titik antrean terpanjang, tegakkan jadwal dokter tepat waktu, dan beri estimasi waktu tunggu yang jujur kepada pasien.',
+  q4: 'Jelaskan rincian tarif sebelum tindakan dan pastikan papan informasi tarif mudah dibaca.',
+  q5: 'Rutinkan pelatihan dan diskusi klinis singkat; biasakan petugas memperkenalkan diri dan menjelaskan tindakan yang dilakukan.',
+  q6: 'Biasakan menjelaskan diagnosis, obat, dan jadwal kontrol dengan bahasa sederhana (termasuk bahasa daerah bila perlu).',
+  q7: 'Adakan penyegaran 5S (senyum, salam, sapa, sopan, santun) dan beri apresiasi bulanan bagi petugas teladan.',
+  q8: 'Lakukan inspeksi kebersihan toilet, ruang tunggu, dan kamar dengan daftar periksa dan penanggung jawab yang jelas.',
+  q9: 'Sediakan kotak atau QR pengaduan yang mudah dijangkau; balas setiap keluhan maksimal 3 hari kerja dan kabari pelapornya.',
+};
+
+const SEKAR_THEMES = [
+  ['Waktu & antrean', /lama|antri|antre|tunggu|cepat|lambat/i],
+  ['Keramahan petugas', /ramah|sopan|senyum|sabar|kasar|judes/i],
+  ['Fasilitas & kebersihan', /bersih|kotor|toilet|kamar|\bac\b|kursi|parkir|fasilitas|bau/i],
+  ['Obat & farmasi', /obat|apotek|farmasi/i],
+  ['Biaya', /biaya|bayar|mahal|tarif/i],
+  ['Informasi & penjelasan', /informasi|jelas|penjelasan|petunjuk/i],
+  ['Dokter & tenaga medis', /dokter|perawat|bidan|nakes/i],
+];
+
+// =============================================================================
+// ENTRYPOINT WORKER
+// =============================================================================
+export default {
+  async fetch(request, env, ctx) {
+    if (request.method === 'OPTIONS') {
+      return jsonResponse({ ok: true }, 204);
+    }
+
+    if (request.method !== 'POST') {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'METHOD_NOT_ALLOWED',
+          message: 'Metode HTTP tidak diizinkan. Gunakan POST dengan payload JSON.',
+        },
+        405
+      );
+    }
+
+    // 1. Validasi Lisensi & Aktivasi via Cloudflare KV
+    const auth = await verifyLicense(request, env);
+    if (!auth.ok) {
+      return jsonResponse(
+        {
+          success: false,
+          code: auth.code,
+          message: auth.message,
+          projectId: auth.projectId || null,
+          expiresAt: auth.expiresAt || null,
+          clientName: auth.clientName || null,
+        },
+        auth.status
+      );
+    }
+
+    // 2. Validasi Header & Ukuran Payload
+    const contentType = request.headers.get('content-type') || '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'INVALID_CONTENT_TYPE',
+          message: 'Content-Type harus application/json.',
+        },
+        400
+      );
+    }
+
+    const contentLength = Number(request.headers.get('content-length') || 0);
+    if (contentLength > DEFAULTS.MAX_BODY_BYTES) {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Ukuran payload melebihi batas maksimum yang diizinkan.',
+        },
+        413
+      );
+    }
+
+    let body;
+    try {
+      const rawText = await request.text();
+      if (rawText.length > DEFAULTS.MAX_BODY_BYTES) {
+        return jsonResponse(
+          { success: false, code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran payload melebihi batas maksimum.' },
+          413
+        );
+      }
+      body = JSON.parse(rawText);
+    } catch {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'INVALID_JSON',
+          message: 'Body request bukan format JSON yang valid.',
+        },
+        400
+      );
+    }
+
+    if (!body || typeof body !== 'object' || typeof body.action !== 'string') {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'INVALID_PAYLOAD',
+          message: 'Field "action" wajib disertakan.',
+        },
+        400
+      );
+    }
+
+    const action = body.action.trim();
+    const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
+
+    // Cek pembatasan fitur pada lisensi (jika dikonfigurasi di KV)
+    if (
+      Array.isArray(auth.license.allowedActions) &&
+      !auth.license.allowedActions.includes('*') &&
+      !auth.license.allowedActions.includes(action)
+    ) {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'ACTION_NOT_PERMITTED',
+          message: `Paket lisensi Anda tidak mencakup akses ke fitur "${action}".`,
+        },
+        403
+      );
+    }
+
+    // 3. Routing Logika Inti
+    try {
+      const result = await dispatchAction(action, payload, env, auth.license);
+      return jsonResponse({ success: true, data: result }, 200);
+    } catch (err) {
+      const status = err && err.statusCode ? err.statusCode : 500;
+      const code = err && err.code ? err.code : 'INTERNAL_ERROR';
+      return jsonResponse(
+        {
+          success: false,
+          code,
+          message: err && err.message ? err.message : 'Terjadi kesalahan pemrosesan di server.',
+        },
+        status
+      );
+    }
+  },
+};
+
+// =============================================================================
+// LICENSE & ACTIVATION MIDDLEWARE (CLOUDFLARE KV)
+// =============================================================================
+async function verifyLicense(request, env) {
+  if (!env || !env.LICENSE_KV) {
+    return {
+      ok: false,
+      status: 500,
+      code: 'KV_NOT_CONFIGURED',
+      message: 'Konfigurasi server lisensi (LICENSE_KV) belum tersedia.',
+    };
+  }
+
+  const projectId = (request.headers.get('X-Project-ID') || '').trim();
+  const activationPin = (request.headers.get('X-Activation-PIN') || '').trim();
+
+  if (!projectId || !activationPin) {
+    return {
+      ok: false,
+      status: 401,
+      code: 'MISSING_CREDENTIALS',
+      message: 'Otentikasi gagal: Header X-Project-ID dan X-Activation-PIN wajib disertakan.',
+    };
+  }
+
+  // Sanitasi format Project-ID
+  if (!/^[a-zA-Z0-9._-]{3,80}$/.test(projectId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'INVALID_PROJECT_ID',
+      message: 'Format X-Project-ID tidak valid.',
+    };
+  }
+
+  // Cari key di KV ("license:<projectId>" atau "<projectId>")
+  let rawRecord = await env.LICENSE_KV.get(`license:${projectId}`);
+  if (!rawRecord) {
+    rawRecord = await env.LICENSE_KV.get(projectId);
+  }
+
+  if (!rawRecord) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'LICENSE_NOT_FOUND',
+      message: `Lisensi untuk Project-ID "${projectId}" tidak ditemukan atau belum diaktivasi.`,
+    };
+  }
+
+  let license;
+  try {
+    license = JSON.parse(rawRecord);
+  } catch {
+    return {
+      ok: false,
+      status: 500,
+      code: 'LICENSE_CORRUPT',
+      message: 'Data lisensi pada server tidak valid.',
+    };
+  }
+
+  // Validasi PIN aktivasi (mendukung pinHash SHA-256 hex maupun activationPin langsung)
+  let pinMatched = false;
+  if (typeof license.pinHash === 'string' && license.pinHash.trim()) {
+    const incomingHash = await sha256Hex(activationPin);
+    pinMatched = timingSafeEqualStr(incomingHash, license.pinHash.trim().toLowerCase());
+  } else if (typeof license.activationPin === 'string' && license.activationPin.trim()) {
+    pinMatched = timingSafeEqualStr(activationPin, license.activationPin.trim());
+  } else if (typeof license.apiKey === 'string' && license.apiKey.trim()) {
+    pinMatched = timingSafeEqualStr(activationPin, license.apiKey.trim());
+  }
+
+  if (!pinMatched) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'INVALID_ACTIVATION_PIN',
+      projectId,
+      clientName: license.clientName || null,
+      expiresAt: license.expiresAt || null,
+      message: 'Activation PIN atau API Key tidak valid. Akses ditolak.',
+    };
+  }
+
+  // Validasi status aktif
+  const statusStr = String(license.status || (license.active ? 'ACTIVE' : 'DISABLED')).toUpperCase().trim();
+  if (license.active === false || statusStr !== 'ACTIVE') {
+    return {
+      ok: false,
+      status: 403,
+      code: 'LICENSE_DISABLED',
+      projectId,
+      clientName: license.clientName || null,
+      expiresAt: license.expiresAt || null,
+      message: `Lisensi proyek "${projectId}" saat ini berstatus NON-AKTIF (${statusStr}). Hubungi penyedia layanan.`,
+    };
+  }
+
+  // Validasi masa berlaku / expired
+  if (license.expiresAt) {
+    const expMs = Date.parse(license.expiresAt);
+    if (Number.isNaN(expMs)) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'LICENSE_EXPIRY_INVALID',
+        projectId,
+        clientName: license.clientName || null,
+        message: 'Format tanggal kedaluwarsa lisensi tidak valid.',
+      };
+    }
+    if (Date.now() > expMs) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'LICENSE_EXPIRED',
+        projectId,
+        clientName: license.clientName || null,
+        expiresAt: license.expiresAt,
+        message: `Masa aktif lisensi proyek "${projectId}" telah berakhir pada ${license.expiresAt}. Silakan lakukan perpanjangan.`,
+      };
+    }
+  }
+
+  return { ok: true, license };
+}
+
+// =============================================================================
+// ACTION ROUTER
+// =============================================================================
+async function dispatchAction(action, payload, env, license) {
+  const encPass = getDataPass(env, license);
+
+  switch (action) {
+    case 'ping':
+      return {
+        status: 'online',
+        projectId: license.projectId || '',
+        clientName: license.clientName || '',
+        plan: license.plan || 'PRO',
+        expiresAt: license.expiresAt || null,
+        serverTime: new Date().toISOString(),
+      };
+
+    case 'verify_data_pass': {
+      if (!encPass) {
+        return { success: false, message: 'DATA_PASS belum diatur di environment Worker.' };
+      }
+      const pw = String(payload.password || '');
+      const ok = !!pw && timingSafeEqualStr(pw, encPass);
+      return ok ? { success: true } : { success: false, message: 'Password salah.' };
+    }
+
+    case 'encrypt_batch': {
+      requireEncPass(encPass);
+      const values = Array.isArray(payload.values) ? payload.values : [];
+      const encrypted = await Promise.all(values.map((v) => encE1(v, encPass)));
+      return { encrypted };
+    }
+
+    case 'decrypt_value': {
+      const value = String(payload.value == null ? '' : payload.value);
+      const unlocked = Boolean(payload.unlocked);
+      return { value: await viewValue(value, unlocked, encPass) };
+    }
+
+    case 'recalculate_survey_rows': {
+      const rows = Array.isArray(payload.rows) ? payload.rows : [];
+      const out = rows.map((row) => {
+        const active = [];
+        for (let c = 10; c <= 18; c++) {
+          const v = Number(row[c]) || 0;
+          if (v > 0) active.push(v);
+        }
+        const vScore =
+          Number(row[19]) ||
+          (active.length > 0 ? Number((active.reduce((a, b) => a + b, 0) / active.length).toFixed(2)) : 0);
+        const vIkm = Number(row[20]) || (vScore > 0 ? Number(((vScore / 4) * 100).toFixed(2)) : 0);
+        const mutu = !row[21] || row[21] === '-' ? mutuFromIkm(vIkm) : String(row[21]);
+        return [vScore, vIkm, mutu];
+      });
+      return { out };
+    }
+
+    case 'generate_pins': {
+      const count = Math.min(Math.max(Number(payload.count) || 10, 1), 200);
+      const label = String(payload.label || 'Batch PIN').trim() || 'Batch PIN';
+      const existingList = Array.isArray(payload.existingPins) ? payload.existingPins : [];
+      const existingSet = new Set(existingList.map((p) => cleanDigits(p)).filter(Boolean));
+      const nowStr = formatWitaTimestamp(new Date());
+
+      const rows = [];
+      const pins = [];
+      for (let i = 0; i < count; i++) {
+        let pinCode = generateRandom6DigitPin();
+        let guard = 0;
+        while (existingSet.has(pinCode) && guard < 10000) {
+          pinCode = generateRandom6DigitPin();
+          guard++;
+        }
+        existingSet.add(pinCode);
+        pins.push(pinCode);
+        rows.push(["'" + pinCode, 'AKTIF', '', 'Rawat Inap', '', nowStr, '', '', '', '', '', label]);
+      }
+      return { count: rows.length, pins, rows };
+    }
+
+    case 'prepare_single_pin': {
+      requireEncPass(encPass);
+      const existingList = Array.isArray(payload.existingPins) ? payload.existingPins : [];
+      const existingSet = new Set(existingList.map((p) => cleanDigits(p)).filter(Boolean));
+
+      let finalPin = cleanDigits(payload.customPin || '');
+      if (!finalPin || finalPin.length < 4) {
+        finalPin = generateRandom6DigitPin();
+        while (existingSet.has(finalPin)) {
+          finalPin = generateRandom6DigitPin();
+        }
+      } else if (existingSet.has(finalPin)) {
+        return {
+          success: false,
+          message: `PIN ${finalPin} sudah terdaftar. Gunakan PIN lain.`,
+        };
+      }
+
+      const nowStr = formatWitaTimestamp(new Date());
+      const patientName = String(payload.patientName || '').trim();
+      const encName = await encE1(patientName, encPass);
+      const service = String(payload.service || 'Rawat Inap').trim() || 'Rawat Inap';
+      const room = String(payload.room || '').trim();
+      const notes = String(payload.notes || 'Web Portal Admin').trim() || 'Web Portal Admin';
+
+      const row = ["'" + finalPin, 'AKTIF', encName, service, room, nowStr, '', '', '', '', '', notes];
+      return {
+        success: true,
+        message: `PIN ${finalPin} berhasil didaftarkan!`,
+        pin: finalPin,
+        row,
+      };
+    }
+
+    case 'prepare_sync_pins': {
+      requireEncPass(encPass);
+      const inputPins = Array.isArray(payload.pins) ? payload.pins.slice(0, 200) : [];
+      const nowStr = formatWitaTimestamp(new Date());
+      const rows = [];
+      for (const p of inputPins) {
+        const pc = cleanDigits(p && p.pin);
+        if (!pc) continue;
+        const encName = await encE1(p.registeredPatientName || '', encPass);
+        rows.push([
+          "'" + pc,
+          'AKTIF',
+          encName,
+          p.registeredService || 'Rawat Inap',
+          p.registeredRoom || '',
+          nowStr,
+          '',
+          '',
+          '',
+          '',
+          '',
+          p.notes || 'Sync App',
+        ]);
+      }
+      return { rows, count: rows.length };
+    }
+
+    case 'validate_pin': {
+      const cleanPin = cleanDigits(payload.rawPin || '');
+      if (!cleanPin || cleanPin.length < 4) {
+        return { valid: false, status: 'invalid', message: 'Format PIN minimal 4-6 digit angka.' };
+      }
+
+      const pinRows = Array.isArray(payload.pinRows) ? payload.pinRows : [];
+      if (!pinRows.length) {
+        return { valid: false, status: 'not_found', message: 'Belum ada PIN terdaftar di Google Sheet.' };
+      }
+
+      for (const row of pinRows) {
+        const pinInCell = cleanDigits(row[0] || '');
+        if (pinInCell === cleanPin) {
+          const statusRaw = String(row[1] || '').toUpperCase().trim();
+          const regPatientName = await decE1(String(row[2] || '').trim(), encPass);
+          const regService = String(row[3] || '').trim() || 'Rawat Inap';
+          const regRoom = String(row[4] || '').trim();
+
+          if (pinIsUsed(statusRaw)) {
+            return {
+              valid: false,
+              status: 'used',
+              pin: cleanPin,
+              patientName: regPatientName,
+              service: regService,
+              room: regRoom,
+              message: 'PIN ini sudah NON-AKTIF (sudah digunakan sebelumnya).',
+            };
+          }
+
+          return {
+            valid: true,
+            status: 'active',
+            pin: cleanPin,
+            patientName: regPatientName,
+            service: regService,
+            room: regRoom,
+            label: regPatientName ? 'Pasien: ' + regPatientName : regService,
+            message: 'PIN Valid. Silakan melanjutkan ke pengisian survei.',
+          };
+        }
+      }
+
+      return {
+        valid: false,
+        status: 'not_found',
+        pin: cleanPin,
+        message: 'PIN tidak ditemukan di Google Sheet.',
+      };
+    }
+
+    case 'format_pins_list': {
+      const pinRows = Array.isArray(payload.pinRows) ? payload.pinRows : [];
+      const unlocked = Boolean(payload.unlocked);
+      const pins = [];
+      for (let i = 0; i < pinRows.length; i++) {
+        const row = pinRows[i];
+        const cleanPin = cleanDigits(row[0] || '');
+        if (!cleanPin) continue;
+
+        const isUsed = pinIsUsed(row[1]);
+        const createdStr = formatCellDate(row[5], 'dd/MM/yyyy HH:mm');
+        const usedStr = formatCellDate(row[6], 'dd/MM/yyyy HH:mm');
+        const cms = pinCreatedMs(row[5]);
+
+        pins.push({
+          id: 'pin_' + (i + 2),
+          pin: cleanPin,
+          status: isUsed ? 'used' : 'active',
+          registeredPatientName: await viewValue(String(row[2] || '').trim(), unlocked, encPass),
+          usedByPatientName: await viewValue(String(row[7] || ''), unlocked, encPass),
+          registeredService: String(row[3] || '').trim(),
+          registeredRoom: String(row[4] || '').trim(),
+          createdAt: createdStr,
+          usedAt: usedStr,
+          notes: String(row[11] || ''),
+          createdMs: cms,
+          ageDays: cms ? Math.floor((Date.now() - cms) / DEFAULTS.DAY_MS) : null,
+        });
+      }
+      return { success: true, count: pins.length, pins };
+    }
+
+    case 'compute_pin_stats': {
+      const pinRows = Array.isArray(payload.pinRows) ? payload.pinRows : [];
+      return computePinStats(pinRows);
+    }
+
+    case 'consume_pin_prepare': {
+      requireEncPass(encPass);
+      const cleanPin = cleanDigits(payload.pin || '');
+      const submissionId = String(payload.submissionId || '');
+      const namaPasienEnc = await encE1(String(payload.namaPasien || '(Anonim)').slice(0, 120), encPass);
+      const jenisLayanan = String(payload.jenisLayanan || 'Rawat Inap');
+      const ikmScore = payload.ikmScore ? Number(payload.ikmScore) : '';
+      const nowStr = formatWitaTimestamp(new Date());
+      return {
+        cleanPin,
+        nowStr,
+        namaPasienEnc,
+        jenisLayanan,
+        ikmScore,
+        submissionId,
+      };
+    }
+
+    case 'process_survey_submit': {
+      requireEncPass(encPass);
+      const data = payload.data && typeof payload.data === 'object' ? payload.data : {};
+
+      const hasSurveyAnswers =
+        (data.answers && typeof data.answers === 'object' && Object.keys(data.answers).length > 0) ||
+        (Array.isArray(data.answeredDetails) && data.answeredDetails.length > 0) ||
+        data.q1 ||
+        data.q2 ||
+        data.q3 ||
+        data.q4 ||
+        data.q5 ||
+        data.q6 ||
+        data.q7 ||
+        data.q8 ||
+        data.q9;
+
+      if (!hasSurveyAnswers) {
+        return {
+          ignored: true,
+          status: 'ignored',
+          message: 'Bukan data survei valid (tidak ada jawaban kuesioner).',
+        };
+      }
+
+      const submissionId = String(data.id || data.submissionId || '').trim() || 'ARM-' + Date.now();
+      const patientPinUsed = cleanDigits(data.patientPin || data.pin || '');
+
+      const namaPasien = String(data.namaPasien || '(Anonim)').slice(0, 120);
+      const namaEnc = await encE1(namaPasien, encPass);
+      const saranEnc = await encE1(String(data.saran || '-').slice(0, 2000), encPass);
+
+      const qKeys = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9'];
+      let qv = qKeys.map((k) => (typeof data[k] === 'number' ? data[k] : Number(data[k]) || 0));
+
+      if (qv.every((v) => v === 0)) {
+        const buckets = qKeys.map(() => []);
+        const pushVal = (id, val, idx) => {
+          if (!(val > 0)) return;
+          const m = String(id || '')
+            .toLowerCase()
+            .match(/q([1-9])/);
+          const t = m ? Number(m[1]) - 1 : Math.min(idx, 8);
+          buckets[t].push(val);
+        };
+        if (Array.isArray(data.answeredDetails) && data.answeredDetails.length > 0) {
+          data.answeredDetails.forEach((d, idx) => pushVal(d.id, Number(d.score || d.val || 0), idx));
+        } else if (data.answers && typeof data.answers === 'object') {
+          Object.keys(data.answers).forEach((k, idx) => pushVal(k, Number(data.answers[k] || 0), idx));
+        }
+        qv = buckets.map((arr) =>
+          arr.length === 0 ? 0 : Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2))
+        );
+      }
+
+      // Clamping skor 0-4 (cegah manipulasi nilai di luar rentang)
+      qv = qv.map((v) => Math.min(Math.max(Number(v) || 0, 0), 4));
+
+      const activeQuestions = qv.filter((v) => v > 0);
+      const computedAvg =
+        activeQuestions.length > 0 ? activeQuestions.reduce((a, b) => a + b, 0) / activeQuestions.length : 0;
+
+      let avgScore = Number(data.averageScore || data.avgScore || computedAvg || 0);
+      avgScore = Math.min(Math.max(avgScore, 0), 4);
+      let ikm100 = Number(data.ikmScore || (avgScore > 0 ? (avgScore / 4) * 100 : 0));
+      ikm100 = Math.min(Math.max(ikm100, 0), 100);
+
+      const mutuLayanan = data.mutuLayanan || mutuFromIkm(ikm100);
+      const jenisLayanan = String(data.jenisLayanan || 'Rawat Inap').slice(0, 120);
+      const devicePlatform = String(data.devicePlatform || 'Komputer (Web)').trim().slice(0, 80);
+
+      const now = new Date();
+      const tanggalSurvei = data.tanggalSurvei || formatWitaDate(now);
+      const jamSurvei = data.jamSurvei || formatWitaTime(now);
+      const nowPinStr = formatWitaTimestamp(now);
+
+      const row = [
+        now.toISOString(),
+        submissionId,
+        tanggalSurvei,
+        jamSurvei,
+        namaEnc,
+        data.jenisKelamin || '-',
+        data.pendidikan || '-',
+        data.usia || '-',
+        data.pekerjaan || '-',
+        jenisLayanan,
+        ...qv,
+        Number(avgScore.toFixed(2)),
+        Number(ikm100.toFixed(2)),
+        mutuLayanan,
+        saranEnc,
+        '-',
+        devicePlatform,
+      ];
+
+      return {
+        ignored: false,
+        submissionId,
+        patientPinUsed,
+        row,
+        pinConsume: patientPinUsed
+          ? {
+              nowStr: nowPinStr,
+              namaEnc,
+              jenisLayanan,
+              ikm100: Number(ikm100.toFixed(2)),
+              submissionId,
+            }
+          : null,
+      };
+    }
+
+    case 'calculate_dashboard': {
+      return await calculateDashboard(payload, encPass);
+    }
+
+    case 'sekar_analysis': {
+      return await buildSekarAnalysis(payload, env, encPass);
+    }
+
+    case 'evaluate_pin_purge': {
+      const pinRows = Array.isArray(payload.pinRows) ? payload.pinRows : [];
+      const minDays = Number(payload.minDays != null ? payload.minDays : DEFAULTS.PIN_AUTO_DELETE_DAYS);
+      const includeUsed = Boolean(payload.includeUsed);
+      const source = String(payload.source || 'manual');
+      return evaluatePinPurge(pinRows, minDays, includeUsed, source);
+    }
+
+    case 'evaluate_upcoming_pin_warnings': {
+      const pinRows = Array.isArray(payload.pinRows) ? payload.pinRows : [];
+      const list = listUpcomingPinDeletions(pinRows);
+      const due = list.filter(
+        (i) =>
+          i.umur === DEFAULTS.PIN_AUTO_DELETE_DAYS - DEFAULTS.PIN_PRE_WARN_DAYS ||
+          i.umur === DEFAULTS.PIN_AUTO_DELETE_DAYS - 1
+      );
+      if (!due.length) return { list: [], email: null };
+
+      const subject = `[SISEKAR RSUD Aeramo] ${due.length} PIN akan dihapus otomatis`;
+      const body =
+        `Halo Admin,\n\n${due.length} PIN belum dipakai pasien dan akan dihapus otomatis dalam ≤ ${DEFAULTS.PIN_PRE_WARN_DAYS} hari ` +
+        `(batas ${DEFAULTS.PIN_AUTO_DELETE_DAYS} hari sejak diterbitkan):\n\n` +
+        due
+          .slice(0, 40)
+          .map((i) => `• PIN ${i.pin}${i.nama ? ' (' + i.nama + ')' : ''} — umur ${i.umur} hari`)
+          .join('\n') +
+        '\n\nBila PIN masih dibutuhkan, berikan ke pasien sekarang atau terbitkan PIN baru lewat menu Kelola PIN.\n\n— SISEKAR RSUD Aeramo';
+
+      return { list: due, email: { subject, body } };
+    }
+
+    case 'prepare_weekly_archive': {
+      const rawRows = Array.isArray(payload.rawRows) ? payload.rawRows : [];
+      const labelPeriode = formatWeeklyArchiveLabel(new Date());
+      const archiveRows = rawRows.map((row) => [labelPeriode, ...row]);
+      return {
+        labelPeriode,
+        numRows: rawRows.length,
+        archiveRows,
+      };
+    }
+
+    default: {
+      const err = new Error(`Aksi "${action}" tidak dikenali.`);
+      err.statusCode = 400;
+      err.code = 'UNKNOWN_ACTION';
+      throw err;
+    }
+  }
+}
+
+// =============================================================================
+// DASHBOARD & STATISTICAL ENGINE (PERMENPAN-RB NO. 14/2017)
+// =============================================================================
+async function calculateDashboard(payload, encPass) {
+  const unitFilter = payload.unitFilter || 'ALL';
+  const unlocked = Boolean(payload.unlocked);
+  const values = Array.isArray(payload.rows) ? payload.rows : [];
+  const pinRows = Array.isArray(payload.pinRows) ? payload.pinRows : [];
+  const pinLog = Array.isArray(payload.pinLog) ? payload.pinLog : [];
+  const spreadsheetUrl = String(payload.spreadsheetUrl || '');
+  const internalDecryptSaran = Boolean(payload._internalDecryptSaran);
+
+  const N = DEFAULTS.NUM_Q;
+  const sumQ = new Array(N).fill(0);
+  const countQ = new Array(N).fill(0);
+  let sumScore = 0;
+  let countScore = 0;
+  let sumIkm = 0;
+  let puasCount = 0;
+
+  const mutuDist = { a: 0, b: 0, c: 0, d: 0 };
+  const layananMap = {};
+  const genderDist = { L: 0, P: 0, other: 0 };
+  const dateTrendMap = {};
+  const recentResponses = [];
+
+  const filterKey = unitFilter && unitFilter !== 'ALL' ? String(unitFilter).trim().toLowerCase() : null;
+
+  for (let i = 0; i < values.length; i++) {
+    const r = values[i];
+    if (!r || (!r[0] && !r[1] && !r[4] && !r[10] && !r[19])) continue;
+
+    const tgl = normDate(r[2] || r[0]);
+    const nama = await viewValue(String(r[4] || '(Anonim)'), unlocked, encPass);
+    const jk = String(r[5] || '').toUpperCase().trim();
+    const pendidikan = String(r[6] || '-');
+    const usia = r[7] !== '-' && r[7] !== '' && !Number.isNaN(Number(r[7])) ? Number(r[7]) : null;
+    const pekerjaan = String(r[8] || '-');
+    const layanan = String(r[9] || 'Rawat Inap').trim() || 'Rawat Inap';
+
+    const vQ = [];
+    for (let k = 0; k < N; k++) vQ.push(Number(r[10 + k]) || 0);
+
+    const qRowVals = vQ.filter((v) => v > 0);
+    const vScore =
+      Number(r[19]) || (qRowVals.length > 0 ? qRowVals.reduce((a, b) => a + b, 0) / qRowVals.length : 0);
+    const vIkm = Number(r[20]) || (vScore > 0 ? (vScore / 4) * 100 : 0);
+    let mutu = String(r[21] || '');
+    if (!mutu || mutu === '-') mutu = vIkm > 0 ? mutuFromIkm(vIkm) : '';
+
+    const rawSaran = String(r[22] || '');
+    const saran = internalDecryptSaran
+      ? await decE1(rawSaran, encPass)
+      : await viewValue(rawSaran, unlocked, encPass);
+    const device = String(r[24] || 'Web');
+
+    if (!layananMap[layanan]) layananMap[layanan] = { count: 0, sumScore: 0, sumIkm: 0 };
+    layananMap[layanan].count++;
+    if (vScore > 0) {
+      layananMap[layanan].sumScore += vScore;
+      layananMap[layanan].sumIkm += vIkm;
+    }
+
+    recentResponses.push({
+      rowNumber: i + 2,
+      timestamp: formatCellDate(r[0], 'dd/MM/yyyy HH:mm'),
+      id: String(r[1] || ''),
+      tanggalSurvei: tgl,
+      jamSurvei: normTime(r[3]),
+      namaPasien: nama,
+      jenisKelamin: jk || '-',
+      pendidikan,
+      usia,
+      pekerjaan,
+      jenisLayanan: layanan,
+      q1: vQ[0],
+      q2: vQ[1],
+      q3: vQ[2],
+      q4: vQ[3],
+      q5: vQ[4],
+      q6: vQ[5],
+      q7: vQ[6],
+      q8: vQ[7],
+      q9: vQ[8],
+      avgScore: vScore > 0 ? Number(vScore.toFixed(2)) : 0,
+      ikm100: vIkm > 0 ? Number(vIkm.toFixed(2)) : 0,
+      mutuLayanan: mutu || '-',
+      saran,
+      device,
+    });
+
+    if (filterKey) {
+      const layLower = layanan.toLowerCase();
+      if (layLower !== filterKey && layLower.indexOf(filterKey) === -1 && filterKey.indexOf(layLower) === -1) {
+        continue;
+      }
+    }
+
+    for (let k = 0; k < N; k++) {
+      if (vQ[k] > 0) {
+        sumQ[k] += vQ[k];
+        countQ[k]++;
+      }
+    }
+
+    if (vScore > 0) {
+      sumScore += vScore;
+      sumIkm += vIkm;
+      countScore++;
+      if (vScore >= 3.0) puasCount++;
+
+      if (mutu.indexOf('(A)') !== -1) mutuDist.a++;
+      else if (mutu.indexOf('(B)') !== -1) mutuDist.b++;
+      else if (mutu.indexOf('(C)') !== -1) mutuDist.c++;
+      else mutuDist.d++;
+    }
+
+    if (jk.indexOf('L') === 0 || jk.indexOf('PRIA') !== -1) genderDist.L++;
+    else if (jk.indexOf('P') === 0 || jk.indexOf('WANITA') !== -1) genderDist.P++;
+    else genderDist.other++;
+
+    if (tgl) {
+      if (!dateTrendMap[tgl]) dateTrendMap[tgl] = { date: tgl, count: 0, sumIkm: 0 };
+      dateTrendMap[tgl].count++;
+      if (vIkm > 0) dateTrendMap[tgl].sumIkm += vIkm;
+    }
+  }
+
+  recentResponses.reverse();
+
+  const avgOverallScore = countScore > 0 ? sumScore / countScore : 0;
+  const avgOverallIkm = countScore > 0 ? sumIkm / countScore : 0;
+  const kepuasanRate = countScore > 0 ? Number(((puasCount / countScore) * 100).toFixed(1)) : 0;
+
+  let mutuLabel = 'Sangat Baik (A)';
+  let mutuGrade = 'A';
+  if (countScore === 0) {
+    mutuLabel = 'Belum Ada Responden';
+    mutuGrade = '-';
+  } else if (avgOverallIkm < 65) {
+    mutuLabel = 'Kurang Baik (D)';
+    mutuGrade = 'D';
+  } else if (avgOverallIkm < 76.61) {
+    mutuLabel = 'Cukup (C)';
+    mutuGrade = 'C';
+  } else if (avgOverallIkm < 88.31) {
+    mutuLabel = 'Baik (B)';
+    mutuGrade = 'B';
+  }
+
+  const unsurScores = {};
+  for (let k = 0; k < N; k++) {
+    unsurScores['q' + (k + 1)] = countQ[k] > 0 ? Number((sumQ[k] / countQ[k]).toFixed(2)) : 0;
+  }
+
+  const aspekList = ASPEK_META.map((a) => ({
+    key: a.key,
+    name: a.long,
+    score: unsurScores[a.key],
+  }))
+    .filter((a) => a.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const highestAspect = aspekList[0] || null;
+  const lowestAspect = aspekList[aspekList.length - 1] || null;
+
+  const unitBreakdown = Object.keys(layananMap)
+    .map((k) => {
+      const u = layananMap[k];
+      return {
+        unit: k,
+        respondents: u.count,
+        avgScore: u.count > 0 ? Number((u.sumScore / u.count).toFixed(2)) : 0,
+        avgIkm: u.count > 0 ? Number((u.sumIkm / u.count).toFixed(2)) : 0,
+      };
+    })
+    .sort((a, b) => b.respondents - a.respondents);
+
+  const trendList = Object.keys(dateTrendMap)
+    .sort()
+    .slice(-14)
+    .map((k) => {
+      const t = dateTrendMap[k];
+      return {
+        date: t.date,
+        count: t.count,
+        avgIkm: t.count > 0 ? Number((t.sumIkm / t.count).toFixed(2)) : 0,
+      };
+    });
+
+  const pinStats = computePinStats(pinRows);
+  const layananDist = {};
+  Object.keys(layananMap).forEach((k) => {
+    layananDist[k] = layananMap[k].count;
+  });
+
+  return {
+    totalResponden: countScore,
+    avgScore: Number(avgOverallScore.toFixed(2)),
+    avgIkm: Number(avgOverallIkm.toFixed(2)),
+    mutuPelayanan: mutuLabel,
+    mutuGrade,
+    kepuasanRate,
+    unsurScores,
+    mutuDist,
+    genderDist,
+    highestAspect,
+    lowestAspect,
+    layananDist,
+    unitBreakdown,
+    trendList,
+    pinStats,
+    pinLog,
+    recentResponses,
+    spreadsheetUrl,
+    lastUpdated: formatWitaHuman(new Date()),
+  };
+}
+
+// =============================================================================
+// SEKAR AI ANALYSIS ENGINE (GEMINI API + RULE-BASED FALLBACK)
+// =============================================================================
+async function buildSekarAnalysis(payload, env, encPass) {
+  const unit = String(payload.unit || 'ALL').trim() || 'ALL';
+  const emailOn = Boolean(payload.emailOn);
+  const pinLog = Array.isArray(payload.pinLog) ? payload.pinLog : [];
+
+  const dash = await calculateDashboard(
+    {
+      unitFilter: unit,
+      unlocked: false,
+      _internalDecryptSaran: true, // Ekstrak tema saran secara anonim tanpa mengirim nama pasien
+      rows: payload.rows,
+      pinRows: payload.pinRows,
+      pinLog,
+      spreadsheetUrl: payload.spreadsheetUrl || '',
+    },
+    encPass
+  );
+
+  if (!dash || dash.totalResponden === 0) {
+    return {
+      empty: true,
+      unit,
+      units: (dash && dash.unitBreakdown ? dash.unitBreakdown : []).map((u) => u.unit),
+      pin: {
+        stats: dash ? dash.pinStats : computePinStats([]),
+        log: pinLog,
+        usedPurgeDays: DEFAULTS.PIN_PURGE_USED_DAYS,
+        emailOn,
+      },
+    };
+  }
+
+  const aspek = ASPEK_META.map((a) => ({
+    key: a.key,
+    name: a.short,
+    score: Number((dash.unsurScores && dash.unsurScores[a.key]) || 0),
+  }))
+    .filter((a) => a.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const unitKey = unit !== 'ALL' ? unit.toLowerCase() : null;
+  const filteredRows = (dash.recentResponses || []).filter((r) => {
+    if (!unitKey) return true;
+    const lay = String(r.jenisLayanan || '').toLowerCase();
+    return lay === unitKey || lay.includes(unitKey) || unitKey.includes(lay);
+  });
+
+  const saranList = filteredRows
+    .map((r) => String(r.saran || '').trim())
+    .filter((s) => s && s !== '-' && s !== '[gagal dibuka]' && s !== '🔒 Terkunci');
+
+  const themes = extractSekarThemes(saranList);
+
+  const kpi = {
+    ikm: dash.avgIkm,
+    skor: dash.avgScore,
+    responden: dash.totalResponden,
+    kepuasan: dash.kepuasanRate,
+    mutu: dash.mutuPelayanan,
+    mutuGrade: dash.mutuGrade,
+  };
+
+  const units = (dash.unitBreakdown || []).map((u) => u.unit);
+  const pinObj = {
+    stats: dash.pinStats,
+    log: pinLog,
+    usedPurgeDays: DEFAULTS.PIN_PURGE_USED_DAYS,
+    emailOn,
+  };
+
+  // Analisis tren paruh awal vs paruh akhir
+  let halfTrend = null;
+  if (filteredRows.length >= 4) {
+    // recentResponses terurut terbaru -> terlama, balik untuk kronologis
+    const chrono = [...filteredRows].reverse();
+    const mid = Math.floor(chrono.length / 2);
+    const firstHalf = chrono.slice(0, mid);
+    const secondHalf = chrono.slice(mid);
+    const avg1 = firstHalf.reduce((s, r) => s + (Number(r.ikm100) || 0), 0) / firstHalf.length;
+    const avg2 = secondHalf.reduce((s, r) => s + (Number(r.ikm100) || 0), 0) / secondHalf.length;
+    halfTrend = { avg1: Number(avg1.toFixed(2)), avg2: Number(avg2.toFixed(2)), delta: Number((avg2 - avg1).toFixed(2)) };
+  }
+
+  // Coba Gemini API jika GEMINI_API_KEY tersedia di Cloudflare Secrets
+  let ai = null;
+  let source = 'local';
+  const apiKey = env && env.GEMINI_API_KEY ? String(env.GEMINI_API_KEY).trim() : '';
+  if (apiKey) {
+    try {
+      ai = await callSekarGemini({
+        apiKey,
+        model: (env && env.GEMINI_MODEL) || DEFAULTS.GEMINI_MODEL,
+        unit,
+        kpi,
+        aspek,
+        mutuDist: dash.mutuDist,
+        unitBreakdown: dash.unitBreakdown,
+        themes,
+        saranSample: saranList.slice(0, 12),
+        halfTrend,
+        pinStats: dash.pinStats,
+      });
+      if (ai) source = 'gemini';
+    } catch {
+      ai = null;
+    }
+  }
+
+  if (!ai) {
+    ai = buildSekarLocal({
+      unit,
+      kpi,
+      aspek,
+      mutuDist: dash.mutuDist,
+      unitBreakdown: dash.unitBreakdown,
+      themes,
+      saranCount: saranList.length,
+      halfTrend,
+    });
+  }
+
+  return {
+    empty: false,
+    source,
+    unit,
+    units,
+    kpi,
+    aspek,
+    mutuDist: dash.mutuDist,
+    trend: dash.trendList || [],
+    ai,
+    pin: pinObj,
+  };
+}
+
+function extractSekarThemes(saranList) {
+  return SEKAR_THEMES.map(([name, regex]) => ({
+    tema: name,
+    jumlah: saranList.filter((s) => regex.test(s)).length,
+  }))
+    .filter((t) => t.jumlah > 0)
+    .sort((a, b) => b.jumlah - a.jumlah);
+}
+
+async function callSekarGemini(ctx) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    ctx.model
+  )}:generateContent`;
+
+  const promptData = {
+    unit: ctx.unit,
+    kpi: ctx.kpi,
+    aspekTertinggiKeTerendah: ctx.aspek,
+    distribusiMutu: ctx.mutuDist,
+    perbandinganUnit: ctx.unit === 'ALL' ? ctx.unitBreakdown : [],
+    temaSaranPasien: ctx.themes,
+    contohSaranAnonim: ctx.saranSample,
+    trenParuhPeriode: ctx.halfTrend,
+  };
+
+  const systemInstruction =
+    'Kamu adalah Sekar, asisten analisis mutu pelayanan RSUD Aeramo yang hangat, empatik, dan berbasis data PermenPAN-RB No. 14/2017. ' +
+    'Jawab HANYA dalam format JSON valid tanpa markdown dengan struktur persis: ' +
+    '{"sapaan":"string","ringkasan":"string","kekuatan":[{"judul":"string","isi":"string"}],"perbaikan":[{"judul":"string","isi":"string"}],"saran":[{"judul":"string","isi":"string","prioritas":"Tinggi|Sedang|Rendah"}],"penutup":"string"}. ' +
+    'Gunakan Bahasa Indonesia yang jelas, ramah, singkat (maks 3 item per array), dan langsung menyebut angka nyata dari data.';
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': ctx.apiKey,
+    },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: 'user', parts: [{ text: 'Analisis data survei berikut:\n' + JSON.stringify(promptData) }] }],
+      generationConfig: {
+        temperature: 0.4,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  if (!res.ok) return null;
+  const json = await res.json();
+  const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) return null;
+
+  const parsed = JSON.parse(text);
+  return normalizeSekarAi(parsed, ctx);
+}
+
+function normalizeSekarAi(raw, ctx) {
+  const fallback = buildSekarLocal({
+    unit: ctx.unit,
+    kpi: ctx.kpi,
+    aspek: ctx.aspek,
+    mutuDist: ctx.mutuDist,
+    unitBreakdown: ctx.unitBreakdown,
+    themes: ctx.themes,
+    saranCount: ctx.saranSample.length,
+    halfTrend: ctx.halfTrend,
+  });
+
+  const cleanList = (arr, max) =>
+    Array.isArray(arr)
+      ? arr
+          .slice(0, max)
+          .filter((x) => x && x.judul && x.isi)
+          .map((x) => ({
+            judul: String(x.judul).slice(0, 100),
+            isi: String(x.isi).slice(0, 400),
+          }))
+      : [];
+
+  const cleanSaran = (arr) =>
+    Array.isArray(arr)
+      ? arr
+          .slice(0, 3)
+          .filter((x) => x && x.judul && x.isi)
+          .map((x) => ({
+            judul: String(x.judul).slice(0, 100),
+            isi: String(x.isi).slice(0, 400),
+            prioritas: ['Tinggi', 'Sedang', 'Rendah'].includes(x.prioritas) ? x.prioritas : 'Sedang',
+          }))
+      : [];
+
+  const kekuatan = cleanList(raw.kekuatan, 3);
+  const perbaikan = cleanList(raw.perbaikan, 3);
+  const saran = cleanSaran(raw.saran);
+
+  return {
+    sapaan: typeof raw.sapaan === 'string' && raw.sapaan.trim() ? raw.sapaan.trim() : fallback.sapaan,
+    ringkasan: typeof raw.ringkasan === 'string' && raw.ringkasan.trim() ? raw.ringkasan.trim() : fallback.ringkasan,
+    kekuatan: kekuatan.length ? kekuatan : fallback.kekuatan,
+    perbaikan: perbaikan.length ? perbaikan : fallback.perbaikan,
+    saran: saran.length ? saran : fallback.saran,
+    penutup: typeof raw.penutup === 'string' && raw.penutup.trim() ? raw.penutup.trim() : fallback.penutup,
+  };
+}
+
+function buildSekarLocal({ unit, kpi, aspek, unitBreakdown, themes, saranCount, halfTrend }) {
+  const scope = unit === 'ALL' ? 'seluruh layanan RSUD Aeramo' : `unit ${unit}`;
+  const top = aspek[0];
+  const low = aspek[aspek.length - 1];
+
+  const sapaan =
+    `Halo, aku Sekar 🌸 Untuk ${scope}, sudah ada ${kpi.responden} pasien yang memberi penilaian. ` +
+    `Indeks IKM berada di ${kpi.ikm.toFixed(2)} dengan mutu ${kpi.mutu}, dan ${kpi.kepuasan.toFixed(1)}% pasien merasa puas.`;
+
+  let ringkasan = `Dari 9 unsur pelayanan, skor tertinggi ada pada ${top ? `${top.name} (${top.score.toFixed(2)})` : '-'}`;
+  if (low && aspek.length > 1) {
+    ringkasan += `, sedangkan yang paling perlu perhatian adalah ${low.name} (${low.score.toFixed(2)}).`;
+  } else {
+    ringkasan += '.';
+  }
+  if (halfTrend) {
+    const arah =
+      halfTrend.delta >= 1 ? 'meningkat' : halfTrend.delta <= -1 ? 'sedikit menurun' : 'relatif stabil';
+    ringkasan += ` Dibanding paruh awal periode (${halfTrend.avg1}), IKM paruh akhir (${halfTrend.avg2}) terlihat ${arah}.`;
+  }
+
+  const kekuatan = aspek.slice(0, 3).map((a) => ({
+    judul: `${a.name} (${a.score.toFixed(2)} / 4,00)`,
+    isi:
+      a.score >= 3.5
+        ? 'Sudah melampaui target standar pelayanan minimal 3,50 dan menjadi kekuatan utama.'
+        : 'Termasuk unsur dengan penilaian terbaik dibanding aspek lainnya.',
+  }));
+
+  const belowTarget = [...aspek].reverse().filter((a) => a.score < 3.5);
+  const perbaikan = (belowTarget.length ? belowTarget : [...aspek].reverse())
+    .slice(0, 3)
+    .map((a) => ({
+      judul: `${a.name} (${a.score.toFixed(2)} / 4,00)`,
+      isi:
+        a.score < 3.0
+          ? `Masih ${(3.5 - a.score).toFixed(2)} poin di bawah target 3,50 dan perlu pembenahan prioritas.`
+          : a.score < 3.5
+          ? `Selisih ${(3.5 - a.score).toFixed(2)} poin menuju kategori Sangat Baik (3,50).`
+          : 'Tetap jaga konsistensi pelayanan agar tidak turun di jam sibuk.',
+    }));
+
+  if (themes.length) {
+    perbaikan.push({
+      judul: `Sorotan pasien: ${themes[0].tema} (${themes[0].jumlah} masukan)`,
+      isi: `Dari ${saranCount} saran tertulis, topik "${themes[0].tema}" paling sering muncul untuk segera ditindaklanjuti.`,
+    });
+  }
+
+  const saran = [...aspek]
+    .reverse()
+    .slice(0, 3)
+    .map((a) => ({
+      judul: `Tingkatkan ${a.name}`,
+      isi: SARAN_AKSI[a.key] || 'Lakukan evaluasi berkala bersama tim unit terkait.',
+      prioritas: a.score < 3.0 ? 'Tinggi' : a.score < 3.5 ? 'Sedang' : 'Rendah',
+    }));
+
+  if (unit === 'ALL' && Array.isArray(unitBreakdown) && unitBreakdown.length > 1) {
+    const sortedUnits = [...unitBreakdown].filter((u) => u.avgIkm > 0).sort((a, b) => a.avgIkm - b.avgIkm);
+    const lowestUnit = sortedUnits[0];
+    if (lowestUnit && lowestUnit.avgIkm < 80) {
+      saran.unshift({
+        judul: `Pendampingan unit ${lowestUnit.unit}`,
+        isi: `IKM unit ${lowestUnit.unit} saat ini ${lowestUnit.avgIkm.toFixed(2)} (di bawah standar 80,00). Lakukan audit internal dan tindak lanjut mingguan.`,
+        prioritas: 'Tinggi',
+      });
+    }
+  }
+
+  const penutup =
+    kpi.ikm >= 88.31
+      ? 'Pertahankan pelayanan prima ini ya, dan jadikan praktik baik yang ada sebagai contoh bagi seluruh tim.'
+      : 'Terima kasih untuk dedikasi tim RSUD Aeramo. Perbaikan kecil yang konsisten pada unsur prioritas akan terasa besar bagi pasien.';
+
+  return {
+    sapaan,
+    ringkasan,
+    kekuatan: kekuatan.slice(0, 3),
+    perbaikan: perbaikan.slice(0, 3),
+    saran: saran.slice(0, 3),
+    penutup,
+  };
+}
+
+// =============================================================================
+// PIN LIFECYCLE RULES
+// =============================================================================
+function computePinStats(rows) {
+  const st = {
+    total: 0,
+    active: 0,
+    used: 0,
+    stale: 0,
+    soon: 0,
+    dueDelete: 0,
+    usedPct: 0,
+    oldest: 0,
+    warnDays: DEFAULTS.PIN_WARN_DAYS,
+    deleteDays: DEFAULTS.PIN_AUTO_DELETE_DAYS,
+    preWarnDays: DEFAULTS.PIN_PRE_WARN_DAYS,
+  };
+  if (!Array.isArray(rows) || !rows.length) return st;
+
+  const now = Date.now();
+  for (const r of rows) {
+    if (!cleanDigits(r[0] || '')) continue;
+    st.total++;
+    if (pinIsUsed(r[1])) {
+      st.used++;
+      continue;
+    }
+    st.active++;
+    const ms = pinCreatedMs(r[5]);
+    if (!ms) continue;
+    const age = (now - ms) / DEFAULTS.DAY_MS;
+    if (age > st.oldest) st.oldest = Math.floor(age);
+    if (age >= DEFAULTS.PIN_WARN_DAYS) st.stale++;
+    if (age >= DEFAULTS.PIN_AUTO_DELETE_DAYS) st.dueDelete++;
+    else if (age >= DEFAULTS.PIN_AUTO_DELETE_DAYS - DEFAULTS.PIN_PRE_WARN_DAYS) st.soon++;
+  }
+  st.usedPct = st.total ? Number(((st.used / st.total) * 100).toFixed(1)) : 0;
+  return st;
+}
+
+function evaluatePinPurge(rows, minDays, includeUsed, source) {
+  const now = Date.now();
+  const rowIndicesToDelete = [];
+  const items = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!cleanDigits(r[0] || '')) continue;
+    const used = pinIsUsed(r[1]);
+    let ms = 0;
+    if (used) {
+      if (!includeUsed) continue;
+      ms = pinCreatedMs(r[6]) || pinCreatedMs(r[5]);
+    } else {
+      ms = pinCreatedMs(r[5]);
+    }
+
+    if (ms && (now - ms) / DEFAULTS.DAY_MS >= minDays) {
+      rowIndicesToDelete.push(i + 2);
+      items.push({
+        pin: maskPin(r[0]),
+        nama: '',
+        dibuat: formatCellDate(r[5], 'dd/MM/yyyy HH:mm') || '-',
+        umur: Math.floor((now - (pinCreatedMs(r[5]) || ms)) / DEFAULTS.DAY_MS),
+        status: used ? 'Sudah dipakai' : 'Belum dipakai',
+      });
+    }
+  }
+
+  rowIndicesToDelete.sort((a, b) => b - a);
+
+  let logEntry = null;
+  let email = null;
+  const whenStr = formatWitaSlash(new Date());
+
+  if (items.length) {
+    logEntry = {
+      when: whenStr,
+      ms: now,
+      source: source || 'manual',
+      count: items.length,
+      minDays,
+      items,
+      summaryEntry: {
+        when: whenStr,
+        ms: now,
+        source: source || 'manual',
+        count: items.length,
+        minDays,
+        sample: items.slice(0, 3).map((x) => x.pin),
+      },
+    };
+
+    if (source === 'otomatis') {
+      const lines = items
+        .slice(0, 40)
+        .map((i) => `• PIN ${i.pin}${i.nama ? ' (' + i.nama + ')' : ''} — dibuat ${i.dibuat}, umur ${i.umur} hari`);
+      email = {
+        subject: `[SISEKAR RSUD Aeramo] ${items.length} PIN tidak terpakai dihapus otomatis`,
+        body:
+          `Halo Admin,\n\nSistem menghapus ${items.length} PIN yang tidak dipakai pasien lebih dari ${minDays} hari dari tab PIN_PASIEN pada ${whenStr}.\n\n` +
+          lines.join('\n') +
+          (items.length > 40 ? `\n…dan ${items.length - 40} PIN lainnya.` : '') +
+          '\n\nRincian lengkap ada di tab "Log_Hapus_PIN" pada Google Sheet.\nPIN yang sudah dipakai pasien tidak pernah dihapus otomatis.\n\n— SISEKAR RSUD Aeramo',
+      };
+    }
+  }
+
+  return {
+    rowIndicesToDelete,
+    deletedCount: rowIndicesToDelete.length,
+    logEntry,
+    email,
+    message: rowIndicesToDelete.length
+      ? `${rowIndicesToDelete.length} PIN kedaluwarsa berhasil dihapus.`
+      : 'Tidak ada PIN yang memenuhi syarat dihapus.',
+  };
+}
+
+function listUpcomingPinDeletions(rows) {
+  const now = Date.now();
+  const out = [];
+  for (const r of rows) {
+    if (!cleanDigits(r[0] || '') || pinIsUsed(r[1])) continue;
+    const ms = pinCreatedMs(r[5]);
+    if (!ms) continue;
+    const age = (now - ms) / DEFAULTS.DAY_MS;
+    if (age >= DEFAULTS.PIN_AUTO_DELETE_DAYS - DEFAULTS.PIN_PRE_WARN_DAYS && age < DEFAULTS.PIN_AUTO_DELETE_DAYS) {
+      out.push({ pin: maskPin(r[0]), nama: '', umur: Math.floor(age) });
+    }
+  }
+  return out;
+}
+
+// =============================================================================
+// CRYPTOGRAPHY (E1: FORMAT COMPATIBLE WITH GAS HMAC-SHA256 KEYSTREAM)
+// =============================================================================
+function getDataPass(env, license) {
+  if (license && typeof license.dataPass === 'string' && license.dataPass) {
+    return license.dataPass;
+  }
+  return env && env.DATA_PASS ? String(env.DATA_PASS) : '';
+}
+
+function requireEncPass(encPass) {
+  if (!encPass) {
+    const err = new Error('DATA_PASS belum dikonfigurasi pada environment Cloudflare Worker.');
+    err.statusCode = 500;
+    err.code = 'MISSING_DATA_PASS';
+    throw err;
+  }
+}
+
+async function importHmacKey(pass) {
+  const keyBytes = new TextEncoder().encode(pass);
+  return crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+}
+
+async function generateKeystream(cryptoKey, nonceBytes, len) {
+  const out = new Uint8Array(len);
+  let offset = 0;
+  let counter = 0;
+
+  while (offset < len) {
+    const msg = new Uint8Array(nonceBytes.length + 1);
+    msg.set(nonceBytes, 0);
+    // Menyamakan perilaku GAS Utilities.computeHmacSha256Signature(nonce.concat([i++]), key)
+    msg[nonceBytes.length] = counter & 0xff;
+    counter++;
+
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, msg));
+    const take = Math.min(sig.length, len - offset);
+    out.set(sig.subarray(0, take), offset);
+    offset += take;
+  }
+  return out;
+}
+
+async function encE1(plain, pass) {
+  const str = String(plain == null ? '' : plain);
+  if (!str || str === '-' || str.startsWith('E1:')) return str;
+
+  const data = new TextEncoder().encode(str);
+  const nonce = crypto.getRandomValues(new Uint8Array(6));
+  const key = await importHmacKey(pass);
+  const ks = await generateKeystream(key, nonce, data.length);
+
+  const combined = new Uint8Array(6 + data.length);
+  combined.set(nonce, 0);
+  for (let i = 0; i < data.length; i++) {
+    combined[6 + i] = data[i] ^ ks[i];
+  }
+  return 'E1:' + toBase64WebSafe(combined);
+}
+
+async function decE1(cipherStr, pass) {
+  const s = String(cipherStr == null ? '' : cipherStr);
+  if (!s.startsWith('E1:')) return s;
+  if (!pass) return '[gagal dibuka]';
+  try {
+    const raw = fromBase64WebSafe(s.slice(3));
+    if (raw.length < 6) return '[gagal dibuka]';
+    const nonce = raw.subarray(0, 6);
+    const cipher = raw.subarray(6);
+    const key = await importHmacKey(pass);
+    const ks = await generateKeystream(key, nonce, cipher.length);
+    const plain = new Uint8Array(cipher.length);
+    for (let i = 0; i < cipher.length; i++) {
+      plain[i] = cipher[i] ^ ks[i];
+    }
+    return new TextDecoder().decode(plain);
+  } catch {
+    return '[gagal dibuka]';
+  }
+}
+
+async function viewValue(val, unlocked, pass) {
+  const v = String(val == null ? '' : val);
+  if (!v.startsWith('E1:')) return v;
+  return unlocked ? await decE1(v, pass) : '🔒 Terkunci';
+}
+
+function toBase64WebSafe(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function fromBase64WebSafe(str) {
+  let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function timingSafeEqualStr(a, b) {
+  const ba = new TextEncoder().encode(String(a || ''));
+  const bb = new TextEncoder().encode(String(b || ''));
+  const maxLen = Math.max(ba.length, bb.length);
+  let diff = ba.length ^ bb.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (ba[i % (ba.length || 1)] || 0) ^ (bb[i % (bb.length || 1)] || 0);
+  }
+  return diff === 0;
+}
+
+// =============================================================================
+// HELPERS & FORMATTING (TIMEZONE WITA / UTC+8)
+// =============================================================================
+function mutuFromIkm(ikm) {
+  return ikm >= 88.31 ? 'Sangat Baik (A)' : ikm >= 76.61 ? 'Baik (B)' : ikm >= 65.0 ? 'Cukup (C)' : 'Kurang Baik (D)';
+}
+
+function cleanDigits(v) {
+  return String(v || '').replace(/\D/g, '');
+}
+
+function pinIsUsed(statusRaw) {
+  const s = String(statusRaw || '').toUpperCase();
+  return s.indexOf('NON') !== -1 || s.indexOf('TERPAKAI') !== -1 || s.indexOf('USED') !== -1;
+}
+
+function maskPin(v) {
+  const c = cleanDigits(v);
+  return c.length > 2 ? c.slice(0, 2) + '••••' : c;
+}
+
+function generateRandom6DigitPin() {
+  const arr = crypto.getRandomValues(new Uint32Array(1));
+  return String(100000 + (arr[0] % 900000));
+}
+
+function getWitaParts(dateInput) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  // Asia/Makassar adalah UTC+8 tanpa DST
+  const wita = new Date(d.getTime() + 8 * 3600 * 1000);
+  return {
+    year: wita.getUTCFullYear(),
+    month: wita.getUTCMonth() + 1,
+    day: wita.getUTCDate(),
+    hour: wita.getUTCHours(),
+    minute: wita.getUTCMinutes(),
+    second: wita.getUTCSeconds(),
+    dateObj: wita,
+  };
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function formatWitaDate(d) {
+  const p = getWitaParts(d);
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+}
+
+function formatWitaTime(d) {
+  const p = getWitaParts(d);
+  return `${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+
+function formatWitaTimestamp(d) {
+  const p = getWitaParts(d);
+  return `${p.year}-${pad2(p.month)}-${pad2(p.day)} ${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)} WITA`;
+}
+
+function formatWitaSlash(d) {
+  const p = getWitaParts(d);
+  return `${pad2(p.day)}/${pad2(p.month)}/${p.year} ${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+
+function formatWitaHuman(d) {
+  const months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+  const p = getWitaParts(d);
+  return `${pad2(p.day)} ${months[p.month - 1]} ${p.year}, ${pad2(p.hour)}:${pad2(p.minute)} WITA`;
+}
+
+function formatWeeklyArchiveLabel(d) {
+  const monShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const p = getWitaParts(d);
+  const startOfYear = new Date(Date.UTC(p.year, 0, 1));
+  const diffDays = Math.floor((p.dateObj.getTime() - startOfYear.getTime()) / DEFAULTS.DAY_MS);
+  const weekNum = Math.ceil((diffDays + startOfYear.getUTCDay() + 1) / 7);
+  return `Minggu-${weekNum}_${p.year} (${monShort[p.month - 1]})`;
+}
+
+function formatCellDate(v, pattern) {
+  if (!v) return '';
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) {
+    const d = new Date(v);
+    if (!Number.isNaN(d.getTime())) {
+      if (pattern === 'dd/MM/yyyy HH:mm') return formatWitaSlash(d);
+      return formatWitaDate(d);
+    }
+  }
+  return String(v);
+}
+
+function normDate(v) {
+  if (!v) return '';
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) return formatWitaDate(d);
+  }
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/.exec(s);
+  if (m) return `${m[3]}-${pad2(m[2])}-${pad2(m[1])}`;
+  return s;
+}
+
+function normTime(v) {
+  if (!v) return '';
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) return formatWitaTime(d);
+  }
+  return s;
+}
+
+function pinCreatedMs(v) {
+  if (!v) return 0;
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const ms = Date.parse(s);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})/.exec(s);
+  if (m) {
+    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]) - 8, Number(m[5]));
+  }
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[ ](\d{1,2}):(\d{2})/.exec(s);
+  if (m) {
+    return Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]) - 8, Number(m[5]));
+  }
+  return 0;
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}

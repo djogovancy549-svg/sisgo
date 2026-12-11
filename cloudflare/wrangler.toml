@@ -1,0 +1,17 @@
+name = "public-sisekar"
+main = "public-worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+PROJECT_ID = "RSUD_AERAMO_SISEKAR"
+GEMINI_MODEL = "gemini-2.5-flash"
+TZ = "Asia/Makassar"
+
+# Opsional: aktifkan jika validasi X-Public-Key menggunakan KV Namespace (sama seperti Worker utama)
+# [[kv_namespaces]]
+# binding = "LICENSE_KV"
+# id = "ISI_ID_KV_NAMESPACE_ANDA"
+
+# Secrets (set melalui Dashboard Cloudflare Workers atau `wrangler secret put`):
+# - PUBLIC_API_KEY  (wajib sama dengan Script Property PUBLIC_API_KEY di Code.gs)
+# - GEMINI_API_KEY  (opsional untuk narasi Gemini AI pada modal presentasi)
