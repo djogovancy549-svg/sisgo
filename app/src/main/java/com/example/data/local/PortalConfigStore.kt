@@ -33,7 +33,7 @@ class PortalConfigStore(private val context: Context) {
     val configFlow: Flow<PortalConnectionConfig> = context.portalDataStore.data.map { prefs ->
         val storedGas = prefs[Keys.GAS_WEB_APP_URL]?.trim().orEmpty()
         val resolvedGas = when {
-            storedGas.isEmpty() || storedGas == PortalConnectionConfig.PREVIOUS_GAS_WEB_APP_URL ->
+            storedGas.isEmpty() || storedGas in PortalConnectionConfig.LEGACY_GAS_WEB_APP_URLS ->
                 PortalConnectionConfig.DEFAULT_GAS_WEB_APP_URL
             CyberSecurityGuard.isAllowedApiEndpoint(storedGas) -> storedGas
             else -> PortalConnectionConfig.DEFAULT_GAS_WEB_APP_URL
