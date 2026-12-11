@@ -1,4 +1,4 @@
-name: Build APK sisgo public
+name: Build APK sisgo-public
 on:
   push:
     branches: [ "main" ]
@@ -42,17 +42,17 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Siapkan Nama File APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk sisgo public.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk sisgo-public.apk
 
       - name: Upload Artifact APK
         uses: actions/upload-artifact@v4
         with:
-          name: sisgo public-apk
-          path: sisgo public.apk
+          name: sisgo-public-apk
+          path: sisgo-public.apk
 
       - name: Publikasikan ke GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Portal Public RSUD Aeramo v1.0.${{ github.run_number }}
-          files: sisgo public.apk
+          files: sisgo-public.apk
