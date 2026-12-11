@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Royal Gold Shield -->
+    <path
+        android:fillColor="#D4AF37"
+        android:pathData="M54,23L30,32.5V52C30,68.2 40.3,82.1 54,86.5C67.7,82.1 78,68.2 78,52V32.5L54,23Z" />
+    <!-- Inner Deep Navy Shield -->
+    <path
+        android:fillColor="#0B1F3A"
+        android:pathData="M54,27.5L34,35.4V52C34,65.7 42.6,77.6 54,81.6C65.4,77.6 74,65.7 74,52V35.4L54,27.5Z" />
+    <!-- Emerald Medical Cross -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M49.5,38H58.5V47.5H68V56.5H58.5V66H49.5V56.5H40V47.5H49.5V38Z" />
+    <!-- Bright White Center Star / Sparkle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,46.5L55.6,50.4L59.5,52L55.6,53.6L54,57.5L52.4,53.6L48.5,52L52.4,50.4L54,46.5Z" />
+    <!-- Rising Gold Executive Chart Bars at Bottom of Shield -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M43,69H47V74H43V69ZM51.5,66H56.5V74H51.5V66ZM61,63H65V74H61V63Z" />
+</vector>

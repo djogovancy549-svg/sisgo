@@ -1,0 +1,1731 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Publik & Executive Dashboard • RSUD Aeramo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy-950: #071529;
+      --navy-900: #0B1F3A;
+      --navy-800: #122E52;
+      --emerald-600: #059669;
+      --gold-500: #D4AF37;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F4F7FB;
+      color: #0F172A;
+    }
+    .font-editorial { font-family: 'Playfair Display', Georgia, serif; }
+    .welcome-bg {
+      background:
+        radial-gradient(circle at 76% 42%, rgba(139, 92, 246, 0.30), transparent 46%),
+        radial-gradient(circle at 18% 82%, rgba(5, 150, 105, 0.24), transparent 44%),
+        radial-gradient(circle at 48% 10%, rgba(212, 175, 55, 0.16), transparent 38%),
+        linear-gradient(135deg, #061124 0%, #0B1F3A 50%, #17123B 100%);
+    }
+    .civic-hero {
+      background:
+        radial-gradient(circle at 86% 24%, rgba(212, 175, 55, 0.18), transparent 36%),
+        radial-gradient(circle at 12% 85%, rgba(16, 185, 129, 0.18), transparent 40%),
+        linear-gradient(135deg, #071529 0%, #0B1F3A 55%, #122E52 100%);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .exec-card {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 1.25rem;
+      box-shadow: 0 12px 30px -20px rgba(11, 31, 58, 0.25);
+    }
+    .tab-active { background-color: #0B1F3A; color: #FFFFFF; }
+    .tab-idle { background-color: #F1F5F9; color: #475569; }
+    .tab-idle:hover { background-color: #E2E8F0; }
+
+    /* ===== STAGE WELCOME PRESENTER ===== */
+    .welcome-stage {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      height: 460px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+    @media (min-width: 640px) { .welcome-stage { height: 550px; } }
+    .welcome-stage::before {
+      content: "";
+      position: absolute;
+      left: 48%; top: 50%; width: 86%; height: 82%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(167, 139, 250, 0.48) 0%, rgba(56, 189, 248, 0.22) 38%, rgba(212, 175, 55, 0.14) 58%, transparent 75%);
+      filter: blur(22px); z-index: 0; pointer-events: none;
+    }
+    .welcome-portrait {
+      position: relative; width: 82%; height: 100%; z-index: 2; pointer-events: none;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .welcome-portrait img.blend-figure {
+      width: 100%; height: 100%; object-fit: cover; object-position: center 15%;
+      filter: contrast(1.06) saturate(1.12) brightness(1.03);
+      -webkit-mask-image: radial-gradient(ellipse 68% 76% at 50% 48%, #000 44%, rgba(0, 0, 0, 0.72) 64%, rgba(0, 0, 0, 0.18) 82%, transparent 97%);
+      mask-image: radial-gradient(ellipse 68% 76% at 50% 48%, #000 44%, rgba(0, 0, 0, 0.72) 64%, rgba(0, 0, 0, 0.18) 82%, transparent 97%);
+    }
+    #welcomeOrbit { position: absolute; inset: 0; pointer-events: none; }
+    .oi {
+      position: absolute; left: 0; top: 0; width: 2.65rem; height: 2.65rem; border-radius: 0.95rem;
+      display: flex; align-items: center; justify-content: center; font-size: 1.35rem;
+      background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(8px);
+      border: 1.5px solid var(--c); box-shadow: 0 0 16px var(--c), inset 0 0 10px rgba(255, 255, 255, 0.18);
+      will-change: transform, opacity;
+    }
+    .spark-dot {
+      position: absolute; width: 10px; height: 10px; border-radius: 9999px;
+      background: radial-gradient(circle, #fff 0%, var(--sc, #fbbf24) 45%, transparent 80%);
+      box-shadow: 0 0 14px 3px var(--sc, #fbbf24);
+      animation: pulseGlow 2.4s ease-in-out infinite; pointer-events: none; z-index: 3;
+    }
+    @keyframes pulseGlow { 0%, 100% { transform: scale(0.85); opacity: 0.55; } 50% { transform: scale(1.35); opacity: 1; } }
+
+    /* ===== HERO DASHBOARD + IKON TRANSPARAN LATAR BELAKANG ===== */
+    .hero-bg-floats { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+    .hero-float-ico {
+      position: absolute; display: flex; align-items: center; justify-content: center;
+      border-radius: 1.1rem; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.11);
+      backdrop-filter: blur(2px); opacity: 0.22;
+      animation: heroDrift var(--dur, 10s) ease-in-out infinite alternate; will-change: transform;
+    }
+    @keyframes heroDrift {
+      0%   { transform: translate(0px, 0px) rotate(0deg) scale(1); opacity: 0.16; }
+      50%  { transform: translate(var(--dx, 10px), var(--dy, -14px)) rotate(var(--rot, 8deg)) scale(1.08); opacity: 0.28; }
+      100% { transform: translate(calc(var(--dx, 10px) * -0.6), calc(var(--dy, -14px) * 0.4)) rotate(calc(var(--rot, 8deg) * -1)) scale(0.96); opacity: 0.18; }
+    }
+    .hero-ai-stage {
+      position: relative; width: 100%; max-width: 260px; height: 290px; margin: 0 auto; cursor: pointer;
+      display: flex; align-items: flex-end; justify-content: center; transition: transform 0.25s ease;
+    }
+    .hero-ai-stage:hover { transform: translateY(-4px) scale(1.02); }
+    .hero-ai-stage::before {
+      content: ""; position: absolute; left: 50%; top: 52%; width: 92%; height: 82%; transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(251, 146, 60, 0.36) 0%, rgba(212, 175, 55, 0.22) 45%, rgba(16, 185, 129, 0.12) 65%, transparent 78%);
+      filter: blur(16px); z-index: 0; pointer-events: none;
+    }
+    .hero-ai-stage img.hero-blend-boy {
+      position: relative; z-index: 2; width: 100%; height: 100%; object-fit: cover; object-position: center top;
+      filter: contrast(1.05) saturate(1.08);
+      -webkit-mask-image: radial-gradient(ellipse 72% 82% at 50% 46%, #000 46%, rgba(0,0,0,0.72) 66%, rgba(0,0,0,0.16) 84%, transparent 98%);
+      mask-image: radial-gradient(ellipse 72% 82% at 50% 46%, #000 46%, rgba(0,0,0,0.72) 66%, rgba(0,0,0,0.16) 84%, transparent 98%);
+    }
+
+    /* ===== ANIMASI MODAL VIDEO PRESENTASI ===== */
+    @keyframes kenBurns {
+      0%   { transform: scale(1) translate(0px, 0px); }
+      50%  { transform: scale(1.08) translate(-3px, -4px); }
+      100% { transform: scale(1.02) translate(3px, 2px); }
+    }
+    .ken-burns { animation: kenBurns 12s ease-in-out infinite alternate; }
+
+    @keyframes sceneEnter {
+      from { opacity: 0; transform: translateY(16px) scale(0.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .scene-enter { animation: sceneEnter 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    @keyframes cardPop {
+      from { opacity: 0; transform: translateX(16px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    .card-pop { animation: cardPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    @keyframes waveEq {
+      0%, 100% { height: 25%; }
+      50%      { height: 100%; }
+    }
+    .eq-bar {
+      width: 3px; border-radius: 99px; background: #34d399;
+      animation: waveEq 0.75s ease-in-out infinite;
+    }
+    .eq-paused .eq-bar { animation-play-state: paused; height: 30% !important; }
+
+    .video-stage {
+      background:
+        radial-gradient(circle at 85% 20%, rgba(212, 175, 55, 0.18), transparent 40%),
+        radial-gradient(circle at 12% 80%, rgba(16, 185, 129, 0.20), transparent 45%),
+        linear-gradient(135deg, #061124 0%, #0B1F3A 55%, #14284B 100%);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .spark-dot, .hero-float-ico, .ken-burns, .eq-bar { animation: none; }
+    }
+    @keyframes shimmer {
+      0% { background-position: -400px 0; }
+      100% { background-position: 400px 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+      background-size: 800px 100%;
+      animation: shimmer 1.4s infinite linear;
+    }
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      body { background: #FFFFFF !important; color: #000000 !important; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      .civic-hero {
+        background: #0B1F3A !important; color: #FFFFFF !important;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        padding: 1.25rem !important; border-radius: 0.75rem !important;
+      }
+      .exec-card { box-shadow: none !important; border: 1px solid #CBD5E1 !important; break-inside: avoid; }
+      canvas { max-height: 240px !important; }
+    }
+
+    /* === Developer Identity Micro-Tag === */
+.dev-tag-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.dev-identity-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(9.5px, 2.3vw, 11px);
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-decoration: none;
+  user-select: all;
+  transition: all 0.25s ease;
+}
+
+/* Tampilan di Footer Dashboard (Tema Terang) */
+.dev-identity-tag--light {
+  color: #64748b;
+  background: rgba(241, 245, 249, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.dev-identity-tag--light:hover {
+  color: #0b1f3a;
+  background: #e2e8f0;
+  border-color: rgba(11, 31, 58, 0.2);
+}
+
+/* Tampilan di Laman Pembuka / Welcome Screen (Tema Gelap) */
+.dev-identity-tag--dark {
+  color: rgba(226, 232, 240, 0.72);
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dev-identity-tag--dark:hover {
+  color: #fde68a;
+  border-color: rgba(250, 204, 21, 0.35);
+}
+
+.dev-identity-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+@media print {
+  .dev-identity-tag--light {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 9px;
+  }
+}
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased overflow-x-hidden">
+
+  <!-- ===================================================================== -->
+  <!-- LAMAN PEMBUKA (WELCOME SCREEN)                                        -->
+  <!-- ===================================================================== -->
+  <section id="welcomeScreen" class="fixed inset-0 z-50 welcome-bg text-white overflow-y-auto transition-all duration-500 no-print">
+    <div class="min-h-screen max-w-7xl mx-auto px-5 sm:px-8 py-6 lg:py-8 flex flex-col justify-between gap-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-white p-1 ring-2 ring-[#D4AF37]/80 flex items-center justify-center shrink-0 overflow-hidden shadow-lg">
+            <img src="https://drive.google.com/thumbnail?id=150MyTqbMGNWB8oNbs8zfS9R9oTDpDv91"
+                 alt="Logo RSUD Aeramo" class="w-full h-full object-contain"
+                 onerror="this.replaceWith(document.createTextNode('🏥'))">
+          </div>
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]">Pemerintah Kabupaten Nagekeo</p>
+            <p class="text-sm sm:text-base font-extrabold tracking-tight text-white">RSUD Aeramo • SISEKAR Digital</p>
+          </div>
+          <div class="dev-tag-wrap">
+  <span class="dev-identity-tag dev-identity-tag--dark" title="Identitas Layanan Developer">
+    <span class="dev-identity-dot" aria-hidden="true"></span>
+    <span>copyrightby/@6⭐🇮🇩#G-drive*G-spreadsheet@G-AppsScript#Tech#</span>
+  </span>
+</div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <? if (portalUrls && portalUrls.adminUrl) { ?>
+          <a href="<?= portalUrls.adminUrl ?>" target="_top"
+             class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition inline-flex items-center gap-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-[#D4AF37]"></i>
+            <span>Login Admin</span>
+          </a>
+          <? } ?>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center my-auto">
+        <div class="lg:col-span-7 space-y-6">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-xs font-bold tracking-wide">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>Portal Transparansi Publik & Pemantauan Pimpinan Daerah</span>
+          </div>
+
+          <h1 class="font-editorial text-3xl sm:text-5xl font-extrabold leading-[1.15] text-white">
+            Wajah Baru Pelayanan Kesehatan <span class="text-[#D4AF37]">Kabupaten Nagekeo</span>
+          </h1>
+
+          <p class="text-sm sm:text-base text-slate-200 leading-relaxed max-w-2xl">
+            Selamat datang di <strong class="text-white">Portal Publik & Executive Dashboard RSUD Aeramo</strong>. Pantau langsung Indeks Kepuasan Masyarakat (IKM), capaian 9 unsur pelayanan publik, serta peringkat unit layanan unggulan secara transparan dan terukur.
+          </p>
+
+          <div class="glass-card rounded-2xl p-4 sm:p-5 max-w-xl flex flex-wrap items-center justify-between gap-4 border border-[#D4AF37]/35">
+            <div class="flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-[#D4AF37]">
+                <i data-lucide="award" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Skor IKM RSUD Aeramo Terkini</p>
+                <div class="flex items-baseline gap-2">
+                  <span id="welcomeIkmScore" class="text-2xl sm:text-3xl font-extrabold text-white">--</span>
+                  <span id="welcomeMutuBadge" class="text-xs font-bold text-emerald-300">Memuat data...</span>
+                </div>
+              </div>
+            </div>
+            <div class="text-left sm:text-right">
+              <p class="text-[11px] text-slate-300">Responden Terverifikasi</p>
+              <p id="welcomeResponden" class="text-lg font-extrabold text-[#D4AF37]">0</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <button type="button" onclick="enterPortal()"
+                    class="px-6 py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#e5c14b] text-[#071529] font-extrabold text-sm shadow-xl shadow-black/30 transition inline-flex items-center gap-2.5 cursor-pointer">
+              <span>Buka Executive Dashboard</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+
+            <? if (portalUrls && portalUrls.surveyUrl) { ?>
+            <a href="<?= portalUrls.surveyUrl ?>" target="_top"
+               class="px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg transition inline-flex items-center gap-2">
+              <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+              <span>Isi Survei Kepuasan</span>
+            </a>
+            <? } ?>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex flex-col items-center justify-center">
+          <div id="welcomeStage" class="welcome-stage">
+            <span class="spark-dot" style="top:14%; left:16%; --sc:#38bdf8; animation-delay:0s"></span>
+            <span class="spark-dot" style="top:22%; right:14%; --sc:#fbbf24; animation-delay:.7s"></span>
+            <span class="spark-dot" style="bottom:20%; left:14%; --sc:#34d399; animation-delay:1.3s"></span>
+            <span class="spark-dot" style="bottom:28%; right:12%; --sc:#f472b6; animation-delay:1.9s"></span>
+
+            <div id="welcomeOrbit" aria-hidden="true"></div>
+
+            <div class="welcome-portrait">
+              <? if (portalUrls && portalUrls.welcomeImageUrl) { ?>
+              <img src="<?= portalUrls.welcomeImageUrl ?>"
+                   alt="Duta Digital Pelayanan RSUD Aeramo"
+                   class="blend-figure"
+                   onerror="document.getElementById('welcomeImgFallback').classList.remove('hidden'); this.classList.add('hidden');">
+              <? } ?>
+
+              <div id="welcomeImgFallback" class="<?= (portalUrls && portalUrls.welcomeImageUrl) ? 'hidden' : '' ?> flex flex-col items-center justify-center p-6 text-center space-y-4">
+                <div class="w-28 h-28 rounded-full bg-white/95 p-3 ring-4 ring-[#D4AF37]/70 shadow-[0_0_40px_rgba(212,175,55,0.45)]">
+                  <img src="https://drive.google.com/thumbnail?id=150MyTqbMGNWB8oNbs8zfS9R9oTDpDv91" alt="RSUD Aeramo" class="w-full h-full object-contain">
+                </div>
+                <div class="space-y-1">
+                  <p class="font-editorial text-xl font-extrabold text-white">RSUD Aeramo</p>
+                  <p class="text-xs text-emerald-200 font-semibold">Melayani dengan Hati • Terukur dengan Data</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]/90 text-center -mt-2">
+            Transformasi Digital Nagekeo • Budaya & Pelayanan Modern
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10 text-[11px] text-slate-300">
+        <span class="inline-flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
+          Data Agregat Resmi • Zero PII (Tanpa Identitas Pasien)
+        </span>
+        <span>Standar PermenPAN-RB No. 14 Tahun 2017</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- KOP SURAT CETAK EKSEKUTIF -->
+  <div class="hidden print-only border-b-2 border-[#0B1F3A] pb-3 mb-5">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <img src="https://drive.google.com/thumbnail?id=150MyTqbMGNWB8oNbs8zfS9R9oTDpDv91" alt="Logo RSUD Aeramo" class="w-12 h-12 object-contain">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-widest text-slate-600">Pemerintah Kabupaten Nagekeo</p>
+          <h1 class="text-lg font-extrabold text-[#0B1F3A]">RUMAH SAKIT UMUM DAERAH AERAMO</h1>
+          <p class="text-xs text-slate-600">Ringkasan Eksekutif Indeks Kepuasan Masyarakat (PermenPAN-RB No. 14 Tahun 2017)</p>
+        </div>
+      </div>
+      <div class="text-right text-[11px] text-slate-600">
+        <p class="font-bold text-[#0B1F3A]">Dokumen Publik Terverifikasi</p>
+        <p>Cakupan: <span id="printScopeLabel" class="font-semibold">Semua Unit Layanan</span></p>
+        <p>Dicetak: <span id="printDateLabel">-</span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- NAVBAR -->
+  <header class="sticky top-0 z-40 bg-[#0B1F3A]/95 backdrop-blur-md text-white border-b border-[#D4AF37]/40 shadow-lg no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-white p-1 ring-2 ring-[#D4AF37]/70 flex items-center justify-center shrink-0 overflow-hidden">
+          <img src="https://drive.google.com/thumbnail?id=150MyTqbMGNWB8oNbs8zfS9R9oTDpDv91"
+               alt="Logo RSUD Aeramo" class="w-full h-full object-contain"
+               onerror="this.replaceWith(document.createTextNode('🏥'))">
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-sm sm:text-base font-extrabold tracking-tight">RSUD Aeramo</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              Kabupaten Nagekeo
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-300">Portal Transparansi Mutu & Executive Dashboard (SISEKAR)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openWelcome()" title="Kembali ke Laman Pembuka"
+                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition inline-flex items-center gap-1.5">
+          <i data-lucide="home" class="w-3.5 h-3.5 text-[#D4AF37]"></i>
+          <span class="hidden sm:inline">Beranda</span>
+        </button>
+
+        <div class="relative flex items-center">
+          <i data-lucide="building-2" class="w-3.5 h-3.5 text-[#D4AF37] absolute left-3 pointer-events-none"></i>
+          <select id="unitFilter" onchange="onUnitFilterChange()"
+                  class="pl-8 pr-8 py-2 rounded-xl bg-[#122E52] hover:bg-[#163761] border border-white/15 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-[#D4AF37] cursor-pointer">
+            <option value="ALL">Semua Unit Layanan</option>
+          </select>
+        </div>
+
+        <button onclick="refreshCurrentView()" title="Sinkronkan ulang data"
+                class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition inline-flex items-center gap-1.5">
+          <i data-lucide="refresh-cw" id="refreshIcon" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Segarkan</span>
+        </button>
+
+        <? if (portalUrls && portalUrls.adminUrl) { ?>
+        <a href="<?= portalUrls.adminUrl ?>" target="_top"
+           class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition inline-flex items-center gap-1.5">
+          <i data-lucide="lock" class="w-3.5 h-3.5 text-[#D4AF37]"></i>
+          <span>Login Admin</span>
+        </a>
+        <? } ?>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-7">
+
+    <div id="errorBanner" class="hidden rounded-2xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900 flex items-center gap-3 no-print">
+      <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0"></i>
+      <span id="errorText">Sedang memuat data terbaru...</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- HERO DASHBOARD DENGAN GAMBAR HIASAN KLIK-PRESENTASI + IKON TRANSPARAN -->
+    <!-- ===================================================================== -->
+    <section class="civic-hero rounded-3xl p-6 sm:p-8 text-white shadow-2xl relative overflow-hidden">
+      <div id="heroBgFloats" class="hero-bg-floats no-print" aria-hidden="true"></div>
+
+      <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-6 space-y-4">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[11px] font-bold tracking-wide uppercase">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>Data Agregat Real-Time • PermenPAN-RB No. 14/2017</span>
+          </div>
+
+          <h2 class="font-editorial text-2xl sm:text-4xl font-extrabold leading-tight tracking-tight text-white">
+            RSUD Aeramo: Kebanggaan Masyarakat Nagekeo — Melayani dengan Hati, Terukur dengan Data
+          </h2>
+
+          <p class="text-sm text-slate-200 leading-relaxed">
+            Dasbor keterbukaan kinerja RSUD Aeramo bagi Pimpinan Daerah, DPRD, dan masyarakat Nagekeo. Klik grafik, kartu KPI, atau gambar presenter untuk memutar paparan analisis & promosi interaktif.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1 no-print">
+            <? if (portalUrls && portalUrls.surveyUrl) { ?>
+            <a href="<?= portalUrls.surveyUrl ?>" target="_top"
+               class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-lg transition inline-flex items-center gap-2">
+              <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+              <span>Isi Survei Kepuasan</span>
+            </a>
+            <? } ?>
+
+            <button onclick="openAiModal('promo')"
+                    class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow-lg transition inline-flex items-center gap-2">
+              <i data-lucide="play-circle" class="w-4 h-4"></i>
+              <span>Putar Presentasi & Promosi</span>
+            </button>
+
+            <button onclick="printExecutiveSummary()"
+                    class="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#e1bd4a] text-[#071529] font-extrabold text-xs sm:text-sm shadow-lg transition inline-flex items-center gap-2">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              <span>Cetak Ringkasan (PDF)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-3">
+          <div onclick="openKpiDetail('ikm')" title="Klik untuk melihat detail standar IKM"
+               class="glass-card rounded-2xl p-5 text-center space-y-2.5 border border-[#D4AF37]/40 cursor-pointer hover:bg-white/15 transition">
+            <p class="text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]" id="heroScopeBadge">
+              Skor IKM • Semua Unit
+            </p>
+            <div class="flex items-baseline justify-center gap-1.5">
+              <span id="heroIkmScore" class="text-5xl font-extrabold tracking-tight text-white">--</span>
+              <span class="text-sm font-semibold text-slate-300">/100</span>
+            </div>
+            <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-xl bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold uppercase tracking-wider">
+              <i data-lucide="award" class="w-3.5 h-3.5 text-[#D4AF37]"></i>
+              <span id="heroMutuBadge">MUTU - (MEMUAT)</span>
+            </div>
+            <div class="pt-2.5 border-t border-white/10 text-[11px] text-slate-300 space-y-1">
+              <div class="flex items-center justify-center gap-1.5">
+                <i data-lucide="users" class="w-3.5 h-3.5 text-emerald-300"></i>
+                <strong id="heroResponden" class="text-white">0</strong> Responden Terverifikasi
+              </div>
+              <div id="heroLastUpdated" class="text-[10px] text-slate-400">-</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-3 flex flex-col items-center no-print">
+          <div onclick="openAiModal('executive')" role="button" tabindex="0"
+               title="Klik untuk membuka Video Presentasi Analisis & Promosi"
+               class="hero-ai-stage group">
+            <?
+              var heroImg = (portalUrls && portalUrls.heroImageUrl)
+                ? portalUrls.heroImageUrl
+                : "https://drive.google.com/thumbnail?id=1MuJx9v8xn7wrPwmE99mrOdigO8jVDEjV&sz=w600";
+            ?>
+            <img src="<?= heroImg ?>"
+                 alt="Klik untuk Video Analisis SISEKAR"
+                 class="hero-blend-boy"
+                 onerror="this.src='https://drive.google.com/thumbnail?id=1MuJx9v8xn7wrPwmE99mrOdigO8jVDEjV&sz=w600'">
+
+            <div class="absolute bottom-2 inset-x-2 z-10 flex justify-center">
+              <span class="px-3 py-1.5 rounded-xl bg-[#071529]/85 group-hover:bg-[#D4AF37] text-white group-hover:text-[#071529] border border-[#D4AF37]/70 text-[11px] font-extrabold shadow-lg backdrop-blur-md transition inline-flex items-center gap-1.5">
+                <i data-lucide="clapperboard" class="w-3.5 h-3.5 text-[#D4AF37] group-hover:text-[#071529]"></i>
+                <span>Klik: Video Analisis & Promosi</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXECUTIVE SCORECARD (4 KARTU KPI INTERAKTIF) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <button type="button" onclick="openKpiDetail('ikm')"
+              class="exec-card p-5 border-t-4 border-t-[#0B1F3A] text-left hover:-translate-y-0.5 hover:shadow-lg transition group cursor-pointer">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Indeks Kepuasan (IKM)</span>
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-[#0B1F3A] flex items-center justify-center group-hover:bg-[#0B1F3A] group-hover:text-white transition">
+            <i data-lucide="gauge" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <p id="kpiIkm" class="text-3xl font-extrabold text-[#0B1F3A]">--</p>
+        <div class="flex items-center justify-between mt-1">
+          <p id="kpiIkmSub" class="text-xs font-semibold text-emerald-700">Predikat Mutu: -</p>
+          <span class="text-[10px] font-bold text-slate-400 group-hover:text-[#0B1F3A] no-print">Detail →</span>
+        </div>
+      </button>
+
+      <button type="button" onclick="openKpiDetail('kepuasan')"
+              class="exec-card p-5 border-t-4 border-t-emerald-600 text-left hover:-translate-y-0.5 hover:shadow-lg transition group cursor-pointer">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Kepuasan Pasien</span>
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition">
+            <i data-lucide="smile-plus" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <p id="kpiKepuasan" class="text-3xl font-extrabold text-emerald-700">--%</p>
+        <div class="flex items-center justify-between mt-1">
+          <p class="text-xs text-slate-500">Puas & Sangat Puas</p>
+          <span class="text-[10px] font-bold text-slate-400 group-hover:text-emerald-700 no-print">Detail →</span>
+        </div>
+      </button>
+
+      <button type="button" onclick="openKpiDetail('topUnit')"
+              class="exec-card p-5 border-t-4 border-t-[#D4AF37] text-left hover:-translate-y-0.5 hover:shadow-lg transition group cursor-pointer">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Unit Layanan Favorit</span>
+          <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:bg-[#D4AF37] group-hover:text-[#071529] transition">
+            <i data-lucide="trophy" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <p id="kpiTopUnit" class="text-lg font-extrabold text-[#0B1F3A] truncate">-</p>
+        <div class="flex items-center justify-between mt-1 gap-2">
+          <p id="kpiTopUnitSub" class="text-xs font-semibold text-amber-700 truncate">Skor Tertinggi: -</p>
+          <span class="text-[10px] font-bold text-slate-400 group-hover:text-amber-700 shrink-0 no-print">Detail →</span>
+        </div>
+      </button>
+
+      <button type="button" onclick="openKpiDetail('keramahan')"
+              class="exec-card p-5 border-t-4 border-t-sky-600 text-left hover:-translate-y-0.5 hover:shadow-lg transition group cursor-pointer">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Indeks Keramahan Staf</span>
+          <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition">
+            <i data-lucide="heart-handshake" class="w-5 h-5"></i>
+          </div>
+        </div>
+        <p id="kpiKeramahan" class="text-3xl font-extrabold text-sky-700">--%</p>
+        <div class="flex items-center justify-between mt-1">
+          <p class="text-xs text-slate-500">Sikap & Empati Medis</p>
+          <span class="text-[10px] font-bold text-slate-400 group-hover:text-sky-700 no-print">Detail →</span>
+        </div>
+      </button>
+    </section>
+
+    <!-- KATA SEKAR UNTUK NAGEKEO -->
+    <section class="exec-card p-5 sm:p-6 bg-gradient-to-r from-white via-emerald-50/40 to-amber-50/40 border-l-4 border-l-emerald-600">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 flex-1">
+          <div class="w-14 h-14 rounded-2xl overflow-hidden ring-2 ring-[#D4AF37]/70 bg-[#0B1F3A] shrink-0 shadow-md">
+            <img src="<?= heroImg ?>" alt="Presenter SISEKAR" class="w-full h-full object-cover object-top"
+                 onerror="this.src='https://drive.google.com/thumbnail?id=1MuJx9v8xn7wrPwmE99mrOdigO8jVDEjV&sz=w400'">
+          </div>
+          <div class="space-y-1 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-800">Ringkasan Cerdas SISEKAR untuk Nagekeo</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0B1F3A]/10 text-[#0B1F3A]">
+                Analisis Otomatis Terverifikasi
+              </span>
+            </div>
+            <p id="sekarInsightText" class="text-sm text-slate-700 leading-relaxed font-medium">
+              Menyiapkan ringkasan kinerja mutu pelayanan RSUD Aeramo...
+            </p>
+          </div>
+        </div>
+        <button type="button" onclick="openAiModal('executive')"
+                class="px-4 py-2.5 rounded-xl bg-[#0B1F3A] hover:bg-[#122E52] text-white text-xs font-bold shrink-0 inline-flex items-center gap-1.5 shadow no-print">
+          <i data-lucide="play" class="w-3.5 h-3.5 text-[#D4AF37]"></i>
+          <span>Putar Presentasi Analisis</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ETALASE 3 ASPEK KEUNGGULAN UTAMA -->
+    <section class="space-y-3">
+      <div>
+        <h3 class="font-editorial text-xl font-extrabold text-[#0B1F3A]">Keunggulan Utama Berdasarkan Suara Pasien</h3>
+        <p class="text-xs text-slate-500">Klik salah satu kartu atau batang grafik untuk melihat rincian evaluasi indikator</p>
+      </div>
+      <div id="top3Container" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="exec-card p-5 h-28 skeleton"></div>
+        <div class="exec-card p-5 h-28 skeleton"></div>
+        <div class="exec-card p-5 h-28 skeleton"></div>
+      </div>
+    </section>
+
+    <!-- GRAFIK EKSEKUTIF: 9 UNSUR & TREN MUTU -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 exec-card p-5 sm:p-6 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-editorial text-lg sm:text-xl font-extrabold text-[#0B1F3A]">Kinerja 9 Unsur Pelayanan Publik</h3>
+            <p class="text-xs text-slate-500">Klik batang atau titik grafik untuk melihat detail per unsur</p>
+          </div>
+          <div class="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 self-start no-print">
+            <button id="btnChartBar" onclick="switchUnsurChart('bar')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition tab-active">Grafik Batang</button>
+            <button id="btnChartRadar" onclick="switchUnsurChart('radar')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition tab-idle">Grafik Radar</button>
+          </div>
+        </div>
+        <div class="relative h-72 sm:h-80 w-full">
+          <canvas id="unsurChartCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 exec-card p-5 sm:p-6 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-editorial text-lg sm:text-xl font-extrabold text-[#0B1F3A]">Tren Peningkatan Mutu</h3>
+            <p class="text-xs text-slate-500">Klik titik bulan/minggu untuk detail perbandingan periode</p>
+          </div>
+          <div class="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 self-start no-print">
+            <button id="btnTrendMonthly" onclick="switchTrendMode('monthly')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition tab-active">Bulanan</button>
+            <button id="btnTrendWeekly" onclick="switchTrendMode('weekly')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition tab-idle">Mingguan</button>
+          </div>
+        </div>
+        <div class="relative h-72 sm:h-80 w-full flex items-center justify-center">
+          <canvas id="trendChartCanvas"></canvas>
+          <p id="trendEmptyMsg" class="hidden text-xs text-slate-400 font-medium text-center px-6">
+            Belum cukup data historis untuk menampilkan grafik tren pada unit ini.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RINCIAN SKOR 9 UNSUR & PAPAN PERINGKAT UNIT -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-6 exec-card p-5 sm:p-6 space-y-4">
+        <div>
+          <h3 class="font-editorial text-lg font-extrabold text-[#0B1F3A]">Rincian Indikator 9 Unsur Pelayanan</h3>
+          <p class="text-xs text-slate-500">Klik baris indikator untuk membuka rincian mutu</p>
+        </div>
+        <div id="unsurBreakdownList" class="space-y-2.5">
+          <div class="h-12 rounded-xl skeleton"></div>
+          <div class="h-12 rounded-xl skeleton"></div>
+          <div class="h-12 rounded-xl skeleton"></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-6 exec-card p-5 sm:p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="font-editorial text-lg font-extrabold text-[#0B1F3A]">Apresiasi Unit Layanan Terbaik</h3>
+            <p class="text-xs text-slate-500">Klik nama unit untuk memfilter scorecard secara spesifik</p>
+          </div>
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">Peringkat IKM</span>
+        </div>
+        <div id="unitLeaderboardList" class="space-y-2.5 max-h-[430px] overflow-y-auto pr-1">
+          <div class="h-14 rounded-xl skeleton"></div>
+          <div class="h-14 rounded-xl skeleton"></div>
+          <div class="h-14 rounded-xl skeleton"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-[#0B1F3A] text-slate-300 border-t border-[#D4AF37]/30 mt-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <div class="flex items-center gap-2 text-center sm:text-left">
+        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+        <span>
+          <strong class="text-white">Jaminan Privasi Mutlak (Zero PII):</strong> Portal publik ini hanya menyajikan statistik agregat terverifikasi tanpa nama pasien, PIN, nomor kamar, atau saran mentah.
+        </span>
+      </div>
+      <div class="text-slate-400 shrink-0">© RSUD Aeramo • Kabupaten Nagekeo</div>
+    </div>
+
+    <div class="dev-tag-wrap">
+  <span class="dev-identity-tag dev-identity-tag--light" title="Identitas Layanan Developer">
+    <span class="dev-identity-dot" aria-hidden="true"></span>
+    <span>copyrightby/@6⭐🇮🇩#G-drive*G-spreadsheet@G-AppsScript#Tech#</span>
+  </span>
+</div>
+  </footer>
+
+  <!-- MODAL DETAIL DATA -->
+  <div id="detailModal" class="hidden fixed inset-0 z-[60] bg-[#071529]/70 backdrop-blur-sm flex items-center justify-center p-4 no-print"
+       onclick="if(event.target===this) closeDetailModal()">
+    <div class="bg-white rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-[#0B1F3A] text-white px-6 py-4 flex items-center justify-between border-b-2 border-[#D4AF37]">
+        <div>
+          <p id="detailSubtitle" class="text-[11px] font-bold uppercase tracking-widest text-[#D4AF37]">Detail Indikator</p>
+          <h4 id="detailTitle" class="font-editorial text-lg font-extrabold">Rincian Data</h4>
+        </div>
+        <button type="button" onclick="closeDetailModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="detailBody" class="p-6 space-y-4 text-sm text-slate-700 max-h-[75vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL VIDEO PRESENTASI ANALISIS & PROMOSI (TANPA API AI)              -->
+  <!-- ===================================================================== -->
+  <div id="aiModal" class="hidden fixed inset-0 z-[65] bg-[#040D1A]/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 no-print"
+       onclick="if(event.target===this) closeAiModal()">
+    <div class="bg-white rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden border border-[#D4AF37]/50 flex flex-col max-h-[94vh]">
+
+      <!-- PANGGUNG VIDEO PRESENTASI INTERAKTIF -->
+      <div class="video-stage text-white relative overflow-hidden shrink-0">
+        <!-- Segmented Video Progress Bar (4 Adegan) -->
+        <div class="px-5 pt-3.5 pb-1 grid grid-cols-4 gap-1.5 relative z-20">
+          <button type="button" onclick="jumpVideoScene(0)" class="h-1.5 rounded-full bg-white/20 overflow-hidden cursor-pointer"><div id="vProg0" class="h-full bg-[#D4AF37] w-0 transition-none"></div></button>
+          <button type="button" onclick="jumpVideoScene(1)" class="h-1.5 rounded-full bg-white/20 overflow-hidden cursor-pointer"><div id="vProg1" class="h-full bg-[#D4AF37] w-0 transition-none"></div></button>
+          <button type="button" onclick="jumpVideoScene(2)" class="h-1.5 rounded-full bg-white/20 overflow-hidden cursor-pointer"><div id="vProg2" class="h-full bg-[#D4AF37] w-0 transition-none"></div></button>
+          <button type="button" onclick="jumpVideoScene(3)" class="h-1.5 rounded-full bg-white/20 overflow-hidden cursor-pointer"><div id="vProg3" class="h-full bg-[#D4AF37] w-0 transition-none"></div></button>
+        </div>
+
+        <!-- Bar Info Presenter & Tombol Tutup -->
+        <div class="px-5 py-2 flex items-center justify-between gap-3 relative z-20">
+          <div class="flex items-center gap-2.5">
+            <span id="videoRecDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-[#D4AF37]">Paparan Eksekutif & Promosi RSUD Aeramo</span>
+            <span id="aiModeBadge" class="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-white/10 text-emerald-200 border border-white/15">Smart Engine</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="videoSceneIndicator" class="text-[11px] font-bold text-slate-300">Adegan 1 / 4</span>
+            <button type="button" onclick="closeAiModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Konten Video Stage (Presenter Kiri + Slide Animasi Kanan) -->
+        <div class="px-5 pb-4 pt-1 grid grid-cols-1 md:grid-cols-12 gap-4 items-center relative z-10 min-h-[250px] sm:min-h-[275px]">
+          <!-- Avatar Presenter Bergerak (Ken Burns + Audio Equalizer) -->
+          <div class="md:col-span-4 flex flex-col items-center justify-center">
+            <div class="relative w-32 h-36 sm:w-40 sm:h-48 rounded-2xl overflow-hidden border border-[#D4AF37]/50 shadow-2xl bg-[#071529]">
+              <img src="<?= heroImg ?>" alt="Presenter SISEKAR"
+                   class="w-full h-full object-cover object-top ken-burns"
+                   onerror="this.src='https://drive.google.com/thumbnail?id=1MuJx9v8xn7wrPwmE99mrOdigO8jVDEjV&sz=w400'">
+              <div class="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-[#071529] via-[#071529]/70 to-transparent flex items-center justify-between">
+                <span class="text-[10px] font-bold text-white truncate" id="aiScopeLabel">Semua Unit</span>
+                <!-- Equalizer Waves -->
+                <div id="videoEq" class="flex items-end gap-0.5 h-3.5 shrink-0">
+                  <span class="eq-bar" style="animation-delay:0s"></span>
+                  <span class="eq-bar" style="animation-delay:.18s"></span>
+                  <span class="eq-bar" style="animation-delay:.36s"></span>
+                  <span class="eq-bar" style="animation-delay:.12s"></span>
+                  <span class="eq-bar" style="animation-delay:.28s"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Area Adegan Slide Animasi -->
+          <div id="videoSlideStage" class="md:col-span-8">
+            <div class="p-4 rounded-2xl glass-card text-xs text-slate-200">Menyiapkan paparan video presentasi...</div>
+          </div>
+        </div>
+
+        <!-- Transport Controls Video (Play/Pause, Prev/Next, Suara Narator) -->
+        <div class="px-5 py-2.5 bg-black/30 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 relative z-20">
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="prevVideoScene()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition inline-flex items-center gap-1">
+              <i data-lucide="skip-back" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Sebelumnya</span>
+            </button>
+            <button type="button" id="btnVideoPlayPause" onclick="toggleVideoPlay()" class="px-3 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#e1bd4a] text-[#071529] text-xs font-extrabold transition inline-flex items-center gap-1">
+              <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+              <span>Jeda</span>
+            </button>
+            <button type="button" onclick="nextVideoScene(true)" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition inline-flex items-center gap-1">
+              <span class="hidden sm:inline">Berikutnya</span>
+              <i data-lucide="skip-forward" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <button type="button" id="btnVoiceToggle" onclick="toggleVoiceNarration()"
+                  class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-slate-200 transition inline-flex items-center gap-1.5">
+            <i data-lucide="volume-x" id="voiceIcon" class="w-3.5 h-3.5 text-slate-300"></i>
+            <span id="voiceLabel">Suara Narator: Mati</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tombol Mode Fokus (Termasuk Promosi) -->
+      <div class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2 shrink-0">
+        <button type="button" onclick="runAiAnalysis('executive', '')"
+                class="px-3 py-1.5 rounded-xl bg-[#0B1F3A] hover:bg-[#122E52] text-white text-xs font-bold transition">📊 Ringkasan Pimpinan</button>
+        <button type="button" onclick="runAiAnalysis('promo', '')"
+                class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white text-xs font-extrabold shadow-sm transition">📣 Promosi Nagekeo</button>
+        <button type="button" onclick="runAiAnalysis('improvement', '')"
+                class="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 text-xs font-bold transition">🚀 Strategi Mutu A</button>
+        <button type="button" onclick="runAiAnalysis('units', '')"
+                class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold transition">🏆 Evaluasi Unit</button>
+      </div>
+
+      <!-- Ringkasan Lengkap Dapat Digulir di Bawah Panggung Video -->
+      <div id="aiResultBody" class="p-5 space-y-3 overflow-y-auto flex-1 text-sm text-slate-700">
+        <p class="text-xs text-slate-500">Memuat ringkasan data...</p>
+      </div>
+
+      <!-- Tanya Analisis Custom (Tanpa API AI) -->
+      <form onsubmit="submitCustomAi(event)" class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center gap-2 shrink-0">
+        <input id="aiCustomInput" type="text" maxlength="200"
+               placeholder="Tanya tentang biaya, fasilitas U8, unit terbaik, promosi, atau target Mutu A..."
+               class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0B1F3A]">
+        <button type="submit" id="aiSubmitBtn"
+                class="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#e1bd4a] text-[#071529] text-xs font-extrabold shrink-0 transition">
+          Tanya
+        </button>
+      </form>
+    </div>
+  </div>
+
+  
+
+  <script>
+    const clientCache = {};
+    const aiClientCache = {};
+    let currentData = null;
+    let currentUnit = "ALL";
+    let unsurChartType = "bar";
+    let trendMode = "monthly";
+    let unsurChartInstance = null;
+    let trendChartInstance = null;
+    let knownUnits = [];
+
+    // State Video Presentasi di Modal
+    let videoScenes = [];
+    let videoIdx = 0;
+    let videoPlaying = true;
+    let videoRaf = null;
+    let sceneStartTs = 0;
+    const SCENE_DURATION_MS = 6500;
+    let voiceEnabled = false;
+
+    const WELCOME_ORBIT_ICONS = [
+      ["🩺", "#38bdf8"], ["❤️", "#fb7185"], ["⭐", "#fbbf24"], ["🏥", "#34d399"],
+      ["📊", "#a78bfa"], ["💊", "#f472b6"], ["🛡️", "#fb923c"], ["✨", "#22d3ee"]
+    ];
+
+    const HERO_BG_ICONS = [
+      { ico: "🩺", top: "12%", left: "58%", size: "3rem", dx: "12px", dy: "-16px", dur: "9s", rot: "10deg" },
+      { ico: "🏥", top: "64%", left: "63%", size: "3.4rem", dx: "-14px", dy: "-12px", dur: "11s", rot: "-8deg" },
+      { ico: "⭐", top: "18%", left: "88%", size: "2.8rem", dx: "10px", dy: "14px", dur: "8.5s", rot: "14deg" },
+      { ico: "❤️", top: "70%", left: "86%", size: "2.9rem", dx: "-10px", dy: "-15px", dur: "10s", rot: "-12deg" },
+      { ico: "📊", top: "42%", left: "73%", size: "3.1rem", dx: "14px", dy: "10px", dur: "12s", rot: "7deg" },
+      { ico: "🛡️", top: "15%", left: "26%", size: "2.6rem", dx: "-8px", dy: "12px", dur: "13s", rot: "-9deg" },
+      { ico: "✨", top: "72%", left: "44%", size: "2.7rem", dx: "11px", dy: "-10px", dur: "9.5s", rot: "12deg" }
+    ];
+
+    function initHeroBgFloats() {
+      const box = document.getElementById("heroBgFloats");
+      if (!box) return;
+      box.innerHTML = HERO_BG_ICONS.map(function (it, idx) {
+        return (
+          '<div class="hero-float-ico" style="top:' + it.top + ';left:' + it.left + ';width:' + it.size + ';height:' + it.size +
+          ';font-size:1.35rem;--dx:' + it.dx + ';--dy:' + it.dy + ';--dur:' + it.dur + ';--rot:' + it.rot + ';animation-delay:' + (idx * 0.6) + 's">' +
+            it.ico + "</div>"
+        );
+      }).join("");
+    }
+
+    function initWelcomeOrbit() {
+      const box = document.getElementById("welcomeOrbit");
+      const stage = document.getElementById("welcomeStage");
+      const ws = document.getElementById("welcomeScreen");
+      if (!box || !stage) return;
+
+      box.innerHTML = WELCOME_ORBIT_ICONS.map(function (item) {
+        return '<div class="oi" style="--c:' + item[1] + '">' + item[0] + "</div>";
+      }).join("");
+
+      const els = [].slice.call(box.children);
+      const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const t0 = performance.now();
+
+      function loop(now) {
+        requestAnimationFrame(loop);
+        if (ws && ws.classList.contains("hidden")) return;
+        const w = stage.clientWidth;
+        const h = stage.clientHeight;
+        if (!w || !h) return;
+
+        const cx = w * 0.48, cy = h * 0.52, rx = w * 0.43, ry = h * 0.16;
+        for (let k = 0; k < els.length; k++) {
+          const el = els[k];
+          const angle = (reduceMotion ? 0 : (now - t0) / 9500 * Math.PI * 2) + (k * Math.PI * 2) / els.length;
+          const sinA = Math.sin(angle);
+          const x = cx + rx * Math.cos(angle);
+          const y = cy + ry * sinA + (reduceMotion ? 0 : Math.sin(now / 680 + k * 1.65) * 6);
+          const depth = (sinA + 1) / 2;
+          el.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%) scale(" + (0.78 + 0.34 * depth) + ")";
+          el.style.zIndex = sinA > 0 ? 4 : 1;
+          el.style.opacity = String(0.45 + 0.55 * depth);
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    function escHtml(val) {
+      return String(val == null ? "" : val)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function enterPortal() {
+      const ws = document.getElementById("welcomeScreen");
+      if (!ws) return;
+      ws.classList.add("opacity-0", "pointer-events-none");
+      setTimeout(function () {
+        ws.classList.add("hidden");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 450);
+    }
+
+    function openWelcome() {
+      const ws = document.getElementById("welcomeScreen");
+      if (!ws) return;
+      ws.classList.remove("hidden");
+      requestAnimationFrame(function () { ws.classList.remove("opacity-0", "pointer-events-none"); });
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.lucide) lucide.createIcons();
+      initWelcomeOrbit();
+      initHeroBgFloats();
+      loadShowcase("ALL", false);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") { closeDetailModal(); closeAiModal(); }
+      });
+    });
+
+    function onUnitFilterChange() {
+      const sel = document.getElementById("unitFilter");
+      loadShowcase(sel ? sel.value : "ALL", false);
+    }
+
+    function refreshCurrentView() {
+      delete clientCache[currentUnit];
+      loadShowcase(currentUnit, true);
+    }
+
+    function selectUnitFromLeaderboard(unit) {
+      const sel = document.getElementById("unitFilter");
+      if (sel) sel.value = unit;
+      loadShowcase(unit, false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function setLoadingState(isLoading) {
+      const icon = document.getElementById("refreshIcon");
+      if (icon) { if (isLoading) icon.classList.add("animate-spin"); else icon.classList.remove("animate-spin"); }
+    }
+
+    function showErrorBanner(msg) {
+      const box = document.getElementById("errorBanner");
+      const txt = document.getElementById("errorText");
+      if (!box || !txt) return;
+      if (msg) { txt.textContent = msg; box.classList.remove("hidden"); } else { box.classList.add("hidden"); }
+    }
+
+    function loadShowcase(unit, forceRefresh) {
+      currentUnit = unit || "ALL";
+      if (!forceRefresh && clientCache[currentUnit]) {
+        currentData = clientCache[currentUnit];
+        renderAll(currentData);
+        return;
+      }
+
+      setLoadingState(true);
+      showErrorBanner("");
+
+      if (typeof google !== "undefined" && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function (res) {
+            setLoadingState(false);
+            if (!res) { showErrorBanner("Gagal menerima ringkasan data dari server."); return; }
+            if (res.error) showErrorBanner(res.error);
+            clientCache[currentUnit] = res;
+            currentData = res;
+            renderAll(res);
+          })
+          .withFailureHandler(function (err) {
+            setLoadingState(false);
+            showErrorBanner("Koneksi ke server terputus: " + (err && err.message ? err.message : err));
+          })
+          .getPublicShowcaseData(currentUnit, Boolean(forceRefresh));
+      } else {
+        fetch("?action=get_public_showcase&unit=" + encodeURIComponent(currentUnit))
+          .then(function (r) { return r.json(); })
+          .then(function (json) {
+            setLoadingState(false);
+            const res = json && json.data ? json.data : json;
+            clientCache[currentUnit] = res;
+            currentData = res;
+            renderAll(res);
+          })
+          .catch(function (err) {
+            setLoadingState(false);
+            showErrorBanner("Tidak dapat memuat data portal: " + (err && err.message ? err.message : err));
+          });
+      }
+    }
+
+    function renderAll(data) {
+      const scopeName = data.unitFilter === "ALL" ? "Semua Unit Layanan" : data.unitFilter;
+      document.getElementById("heroScopeBadge").textContent = "Skor IKM • " + scopeName;
+      document.getElementById("printScopeLabel").textContent = scopeName;
+      document.getElementById("printDateLabel").textContent = data.lastUpdated || "-";
+
+      const ikmStr = data.totalResponden > 0 ? Number(data.avgIkm || 0).toFixed(2) : "--";
+      const respStr = Number(data.totalResponden || 0).toLocaleString("id-ID");
+
+      if (data.unitFilter === "ALL" || document.getElementById("welcomeIkmScore").textContent === "--") {
+        document.getElementById("welcomeIkmScore").textContent = ikmStr;
+        document.getElementById("welcomeMutuBadge").textContent = "Mutu " + (data.mutuGrade || "-") + " (" + (data.mutuLabel || "-") + ")";
+        document.getElementById("welcomeResponden").textContent = respStr;
+      }
+
+      document.getElementById("heroIkmScore").textContent = ikmStr;
+      document.getElementById("heroMutuBadge").textContent = "MUTU " + (data.mutuGrade || "-") + " (" + String(data.mutuLabel || "-").toUpperCase() + ")";
+      document.getElementById("heroResponden").textContent = respStr;
+      document.getElementById("heroLastUpdated").textContent = "Update: " + (data.lastUpdated || "-");
+
+      document.getElementById("kpiIkm").textContent = ikmStr;
+      document.getElementById("kpiIkmSub").textContent = "Mutu " + (data.mutuGrade || "-") + " • " + (data.mutuLabel || "-");
+      document.getElementById("kpiKepuasan").textContent = (data.totalResponden > 0 ? data.kepuasanRate : "--") + "%";
+      document.getElementById("kpiKeramahan").textContent = (data.totalResponden > 0 ? data.keramahanRate : "--") + "%";
+
+      if (data.topUnit && data.topUnit.unit) {
+        document.getElementById("kpiTopUnit").textContent = data.topUnit.unit;
+        document.getElementById("kpiTopUnitSub").textContent = "IKM " + Number(data.topUnit.avgIkm || 0).toFixed(2) + " (" + data.topUnit.responden + " responden)";
+      } else {
+        document.getElementById("kpiTopUnit").textContent = "-";
+        document.getElementById("kpiTopUnitSub").textContent = "Belum ada pemeringkatan unit";
+      }
+
+      document.getElementById("sekarInsightText").textContent = data.sekarInsight || "";
+
+      syncUnitDropdown(data.availableUnits || []);
+      renderTop3(data.top3Highlights || []);
+      renderUnsurBreakdown(data.unsurScores || []);
+      renderLeaderboard(data.unitHighlights || []);
+      renderUnsurChart(data.unsurScores || []);
+      renderTrendChart(trendMode === "monthly" ? (data.trendMonthly || []) : (data.trendWeekly || []));
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function syncUnitDropdown(units) {
+      if (Array.isArray(units) && units.length > 0) knownUnits = units;
+      const sel = document.getElementById("unitFilter");
+      if (!sel || knownUnits.length === 0) return;
+      const prev = currentUnit;
+      let html = '<option value="ALL">Semua Unit Layanan</option>';
+      knownUnits.forEach(function (u) { html += '<option value="' + escHtml(u) + '">' + escHtml(u) + '</option>'; });
+      sel.innerHTML = html;
+      sel.value = prev;
+    }
+
+    function renderTop3(items) {
+      const box = document.getElementById("top3Container");
+      if (!items.length) {
+        box.innerHTML = '<div class="md:col-span-3 exec-card p-6 text-center text-xs text-slate-500">Belum ada data survei terverifikasi pada unit ini.</div>';
+        return;
+      }
+      const styles = [
+        { ring: "border-t-emerald-600", badge: "bg-emerald-100 text-emerald-800", label: "Keunggulan #1" },
+        { ring: "border-t-[#D4AF37]", badge: "bg-amber-100 text-amber-800", label: "Keunggulan #2" },
+        { ring: "border-t-sky-600", badge: "bg-sky-100 text-sky-800", label: "Keunggulan #3" }
+      ];
+      box.innerHTML = items.map(function (it, idx) {
+        const st = styles[idx] || styles[2];
+        return (
+          '<button type="button" onclick="openUnsurByCode(\'' + escHtml(it.code) + '\')" class="exec-card p-5 border-t-4 ' + st.ring + ' flex flex-col justify-between gap-3 text-left hover:-translate-y-0.5 hover:shadow-lg transition cursor-pointer">' +
+            '<div class="flex items-center justify-between w-full">' +
+              '<span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg ' + st.badge + '">' + st.label + '</span>' +
+              '<span class="text-xl font-extrabold text-[#0B1F3A]">' + escHtml(it.satisfiedPct) + '%</span>' +
+            '</div>' +
+            '<div>' +
+              '<h4 class="font-bold text-sm text-[#0B1F3A]">' + escHtml(it.publicLabel) + '</h4>' +
+              '<p class="text-xs text-slate-600 mt-1">' + escHtml(it.satisfiedPct) + '% pasien mengapresiasi aspek ini (Skor ' + Number(it.avgScore || 0).toFixed(2) + ' / 4.00)</p>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join("");
+    }
+
+    function renderUnsurBreakdown(unsurs) {
+      const box = document.getElementById("unsurBreakdownList");
+      if (!unsurs.length) { box.innerHTML = '<p class="text-xs text-slate-500">Belum ada skor unsur layanan.</p>'; return; }
+      box.innerHTML = unsurs.map(function (u, idx) {
+        const pct = Math.min(100, Math.max(0, Number(u.ikmScore || 0)));
+        const barColor = pct >= 88.31 ? "bg-emerald-600" : pct >= 76.61 ? "bg-[#0B1F3A]" : "bg-amber-500";
+        return (
+          '<button type="button" onclick="openUnsurDetail(' + idx + ')" class="w-full text-left p-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 space-y-1.5 transition cursor-pointer">' +
+            '<div class="flex items-center justify-between gap-2 text-xs">' +
+              '<span class="font-bold text-[#0B1F3A]">' + escHtml(u.code) + ' • ' + escHtml(u.publicLabel) + '</span>' +
+              '<span class="font-extrabold text-emerald-700 shrink-0">' + Number(u.avgScore || 0).toFixed(2) + ' <span class="text-slate-400 font-normal">/ 4.0 (' + pct.toFixed(1) + ')</span></span>' +
+            '</div>' +
+            '<div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full ' + barColor + '" style="width:' + pct + '%"></div></div>' +
+          '</button>'
+        );
+      }).join("");
+    }
+
+    function renderLeaderboard(units) {
+      const box = document.getElementById("unitLeaderboardList");
+      if (!units.length) { box.innerHTML = '<p class="text-xs text-slate-500">Belum ada unit layanan yang tercatat.</p>'; return; }
+      box.innerHTML = units.map(function (u, idx) {
+        const isSelected = currentUnit === u.unit;
+        const rankBg = idx === 0 ? "bg-[#D4AF37] text-[#071529]" : idx === 1 ? "bg-slate-300 text-slate-900" : idx === 2 ? "bg-amber-700/20 text-amber-900" : "bg-slate-100 text-slate-600";
+        const activeCls = isSelected ? "ring-2 ring-emerald-600 bg-emerald-50/50" : "hover:bg-slate-50";
+        return (
+          '<button type="button" onclick="selectUnitFromLeaderboard(\'' + escHtml(u.unit).replace(/'/g, "\\'") + '\')" ' +
+                  'class="w-full text-left p-3.5 rounded-xl border border-slate-200 transition flex items-center justify-between gap-3 ' + activeCls + '">' +
+            '<div class="flex items-center gap-3 min-w-0">' +
+              '<span class="w-7 h-7 rounded-lg text-xs font-extrabold flex items-center justify-center shrink-0 ' + rankBg + '">#' + (idx + 1) + '</span>' +
+              '<div class="min-w-0">' +
+                '<p class="text-xs sm:text-sm font-bold text-[#0B1F3A] truncate">' + escHtml(u.unit) + '</p>' +
+                '<p class="text-[11px] text-slate-500">' + Number(u.responden || 0).toLocaleString("id-ID") + ' responden • Kepuasan ' + escHtml(u.kepuasanRate) + '%</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="text-right shrink-0">' +
+              '<p class="text-sm font-extrabold text-emerald-700">' + Number(u.avgIkm || 0).toFixed(2) + '</p>' +
+              '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-[#0B1F3A]/10 text-[#0B1F3A]">Mutu ' + escHtml(u.mutuGrade) + '</span>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join("");
+    }
+
+    function switchUnsurChart(mode) {
+      unsurChartType = mode === "radar" ? "radar" : "bar";
+      document.getElementById("btnChartBar").className = "px-3 py-1.5 rounded-lg text-xs font-bold transition " + (unsurChartType === "bar" ? "tab-active" : "tab-idle");
+      document.getElementById("btnChartRadar").className = "px-3 py-1.5 rounded-lg text-xs font-bold transition " + (unsurChartType === "radar" ? "tab-active" : "tab-idle");
+      if (currentData) renderUnsurChart(currentData.unsurScores || []);
+    }
+
+    function switchTrendMode(mode) {
+      trendMode = mode === "weekly" ? "weekly" : "monthly";
+      document.getElementById("btnTrendMonthly").className = "px-3 py-1.5 rounded-lg text-xs font-bold transition " + (trendMode === "monthly" ? "tab-active" : "tab-idle");
+      document.getElementById("btnTrendWeekly").className = "px-3 py-1.5 rounded-lg text-xs font-bold transition " + (trendMode === "weekly" ? "tab-active" : "tab-idle");
+      if (currentData) renderTrendChart(trendMode === "monthly" ? (currentData.trendMonthly || []) : (currentData.trendWeekly || []));
+    }
+
+    function renderUnsurChart(unsurs) {
+      const canvas = document.getElementById("unsurChartCanvas");
+      if (!canvas || typeof Chart === "undefined") return;
+      if (unsurChartInstance) { unsurChartInstance.destroy(); unsurChartInstance = null; }
+
+      const commonHover = function (event, elements) {
+        if (event && event.native && event.native.target) event.native.target.style.cursor = elements && elements.length ? "pointer" : "default";
+      };
+      const commonClick = function (event, elements) { if (elements && elements.length > 0) openUnsurDetail(elements[0].index); };
+
+      const labels = unsurs.map(function (u) { return u.code + " " + u.publicLabel; });
+      if (unsurChartType === "radar") {
+        unsurChartInstance = new Chart(canvas.getContext("2d"), {
+          type: "radar",
+          data: {
+            labels: unsurs.map(function (u) { return u.code + " (" + u.label + ")"; }),
+            datasets: [{
+              label: "Skor Rata-Rata (1-4)",
+              data: unsurs.map(function (u) { return u.avgScore; }),
+              backgroundColor: "rgba(5, 150, 105, 0.22)", borderColor: "#059669",
+              pointBackgroundColor: "#0B1F3A", pointBorderColor: "#D4AF37", pointRadius: 5, pointHoverRadius: 7, borderWidth: 2.5
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false, onHover: commonHover, onClick: commonClick,
+            scales: { r: { min: 0, max: 4, ticks: { stepSize: 1, font: { size: 10 } }, pointLabels: { font: { size: 10, weight: "600" } } } },
+            plugins: { legend: { display: false } }
+          }
+        });
+      } else {
+        unsurChartInstance = new Chart(canvas.getContext("2d"), {
+          type: "bar",
+          data: {
+            labels: labels,
+            datasets: [{
+              label: "Nilai IKM Unsur",
+              data: unsurs.map(function (u) { return u.ikmScore; }),
+              backgroundColor: unsurs.map(function (u) { return u.ikmScore >= 88.31 ? "#059669" : u.ikmScore >= 76.61 ? "#0B1F3A" : "#D4AF37"; }),
+              borderRadius: 6
+            }]
+          },
+          options: {
+            indexAxis: "y", responsive: true, maintainAspectRatio: false, onHover: commonHover, onClick: commonClick,
+            scales: { x: { min: 0, max: 100, grid: { color: "#F1F5F9" } }, y: { grid: { display: false }, ticks: { font: { size: 11, weight: "600" } } } },
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: function (ctx) { const u = unsurs[ctx.dataIndex]; return " IKM: " + ctx.parsed.x + " (Skor: " + (u ? u.avgScore : 0) + "/4.0) • Klik detail"; } } }
+            }
+          }
+        });
+      }
+    }
+
+    function renderTrendChart(points) {
+      const canvas = document.getElementById("trendChartCanvas");
+      const emptyMsg = document.getElementById("trendEmptyMsg");
+      if (!canvas || typeof Chart === "undefined") return;
+      if (trendChartInstance) { trendChartInstance.destroy(); trendChartInstance = null; }
+      if (!points || points.length === 0) {
+        canvas.classList.add("hidden"); if (emptyMsg) emptyMsg.classList.remove("hidden"); return;
+      }
+      canvas.classList.remove("hidden"); if (emptyMsg) emptyMsg.classList.add("hidden");
+
+      const ctx = canvas.getContext("2d");
+      const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+      gradient.addColorStop(0, "rgba(5, 150, 105, 0.35)");
+      gradient.addColorStop(1, "rgba(5, 150, 105, 0.0)");
+
+      trendChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: points.map(function (p) { return p.label; }),
+          datasets: [{
+            label: "Skor IKM", data: points.map(function (p) { return p.avgIkm; }),
+            borderColor: "#0B1F3A", backgroundColor: gradient, fill: true, tension: 0.35, borderWidth: 3,
+            pointRadius: 5, pointHoverRadius: 8, pointBackgroundColor: "#059669", pointBorderColor: "#FFFFFF", pointBorderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          onHover: function (event, elements) { if (event && event.native && event.native.target) event.native.target.style.cursor = elements && elements.length ? "pointer" : "default"; },
+          onClick: function (event, elements) { if (elements && elements.length > 0) openTrendDetail(elements[0].index); },
+          scales: { y: { min: 50, max: 100, grid: { color: "#F1F5F9" } }, x: { grid: { display: false }, ticks: { font: { size: 10 } } } },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: function (ctx) { const p = points[ctx.dataIndex]; return " IKM: " + ctx.parsed.y + " (" + (p ? p.responden : 0) + " responden) • Klik detail"; } } }
+          }
+        }
+      });
+    }
+
+    // ===== MODAL DETAIL KPI & GRAFIK =====
+    function showDetailModal(subtitle, title, htmlContent) {
+      document.getElementById("detailSubtitle").textContent = subtitle;
+      document.getElementById("detailTitle").textContent = title;
+      document.getElementById("detailBody").innerHTML = htmlContent;
+      document.getElementById("detailModal").classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeDetailModal() { document.getElementById("detailModal").classList.add("hidden"); }
+
+    function openUnsurByCode(code) {
+      if (!currentData || !Array.isArray(currentData.unsurScores)) return;
+      const idx = currentData.unsurScores.findIndex(function (u) { return u.code === code; });
+      if (idx !== -1) openUnsurDetail(idx);
+    }
+
+    function openUnsurDetail(idx) {
+      if (!currentData || !Array.isArray(currentData.unsurScores)) return;
+      const u = currentData.unsurScores[idx];
+      if (!u) return;
+      const sorted = currentData.unsurScores.slice().sort(function (a, b) { return b.ikmScore - a.ikmScore; });
+      const rank = sorted.findIndex(function (item) { return item.code === u.code; }) + 1;
+      const diffFromAvg = Number((u.ikmScore - (currentData.avgIkm || 0)).toFixed(2));
+      const statusBadge = u.ikmScore >= 88.31
+        ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">Mutu A • Sangat Baik</span>'
+        : u.ikmScore >= 76.61
+          ? '<span class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 text-xs font-extrabold">Mutu B • Baik</span>'
+          : '<span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-extrabold">Perlu Penguatan Prioritas</span>';
+
+      const html =
+        '<div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">' +
+          '<p class="text-xs text-slate-500">Indikator Resmi: <strong>' + escHtml(u.label) + '</strong></p>' + statusBadge +
+        '</div>' +
+        '<div class="grid grid-cols-3 gap-3 text-center">' +
+          '<div class="p-3 rounded-2xl bg-slate-50 border border-slate-200"><p class="text-[11px] text-slate-500 font-bold">Nilai IKM Unsur</p><p class="text-2xl font-extrabold text-[#0B1F3A] mt-0.5">' + Number(u.ikmScore).toFixed(2) + '</p></div>' +
+          '<div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200"><p class="text-[11px] text-emerald-700 font-bold">Skor Rata-Rata</p><p class="text-2xl font-extrabold text-emerald-700 mt-0.5">' + Number(u.avgScore).toFixed(2) + '<span class="text-xs font-normal">/4</span></p></div>' +
+          '<div class="p-3 rounded-2xl bg-amber-50 border border-amber-200"><p class="text-[11px] text-amber-800 font-bold">Pasien Puas</p><p class="text-2xl font-extrabold text-amber-800 mt-0.5">' + escHtml(u.satisfiedPct) + '%</p></div>' +
+        '</div>' +
+        '<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">' +
+          '<p>📌 <strong>Peringkat Internal:</strong> Posisi <strong>#' + rank + ' dari 9</strong> unsur pelayanan pada cakupan <strong>' + escHtml(currentUnit === "ALL" ? "Semua Unit" : currentUnit) + '</strong>.</p>' +
+          '<p>⚖️ <strong>Selisih terhadap IKM Gabungan (' + Number(currentData.avgIkm || 0).toFixed(2) + '):</strong> <strong class="' + (diffFromAvg >= 0 ? 'text-emerald-700' : 'text-amber-700') + '">' + (diffFromAvg >= 0 ? '+' : '') + diffFromAvg + ' poin</strong>.</p>' +
+          '<p>👥 <strong>Basis Data:</strong> Dihitung dari <strong>' + Number(currentData.totalResponden || 0).toLocaleString("id-ID") + ' responden</strong> terverifikasi tanpa identitas pasien.</p>' +
+        '</div>';
+      showDetailModal("Detail Unsur Pelayanan • " + u.code, u.publicLabel, html);
+    }
+
+    function openTrendDetail(idx) {
+      if (!currentData) return;
+      const list = trendMode === "monthly" ? (currentData.trendMonthly || []) : (currentData.trendWeekly || []);
+      const pt = list[idx];
+      if (!pt) return;
+      const prev = idx > 0 ? list[idx - 1] : null;
+      const delta = prev ? Number((pt.avgIkm - prev.avgIkm).toFixed(2)) : null;
+      const grade = pt.avgIkm >= 88.31 ? "A (Sangat Baik)" : pt.avgIkm >= 76.61 ? "B (Baik)" : pt.avgIkm >= 65 ? "C (Kurang Baik)" : "D (Tidak Baik)";
+
+      const html =
+        '<div class="grid grid-cols-2 gap-3 text-center">' +
+          '<div class="p-4 rounded-2xl bg-[#0B1F3A] text-white"><p class="text-[11px] uppercase tracking-wider text-[#D4AF37] font-bold">Skor IKM Periode</p><p class="text-3xl font-extrabold mt-1">' + Number(pt.avgIkm).toFixed(2) + '</p><p class="text-xs text-emerald-300 mt-1">Mutu ' + escHtml(grade) + '</p></div>' +
+          '<div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200"><p class="text-[11px] uppercase tracking-wider text-emerald-700 font-bold">Volume Responden</p><p class="text-3xl font-extrabold text-emerald-800 mt-1">' + Number(pt.responden || 0).toLocaleString("id-ID") + '</p><p class="text-xs text-emerald-700 mt-1">Survei Terverifikasi</p></div>' +
+        '</div>' +
+        '<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-2">' +
+          (prev ? '<p>📈 <strong>Perbandingan vs ' + escHtml(prev.label) + ' (' + Number(prev.avgIkm).toFixed(2) + '):</strong> <strong class="' + (delta >= 0 ? 'text-emerald-700' : 'text-amber-700') + '">' + (delta >= 0 ? '+' : '') + delta + ' poin IKM</strong>.</p>'
+                : '<p>📌 Ini merupakan titik awal periode historis yang tersedia pada grafik ini.</p>') +
+          '<p>🏥 <strong>Cakupan Unit:</strong> ' + escHtml(currentUnit === "ALL" ? "Semua Unit Layanan RSUD Aeramo" : currentUnit) + '</p>' +
+        '</div>';
+      showDetailModal("Detail Tren " + (trendMode === "monthly" ? "Bulanan" : "Mingguan"), pt.label, html);
+    }
+
+    function openKpiDetail(type) {
+      if (!currentData) return;
+      const d = currentData;
+      const scope = d.unitFilter === "ALL" ? "Semua Unit Layanan" : d.unitFilter;
+      if (type === "ikm") {
+        const html =
+          '<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">' +
+            '<div><p class="text-xs text-slate-500">Cakupan: <strong>' + escHtml(scope) + '</strong></p><p class="text-2xl font-extrabold text-[#0B1F3A]">IKM ' + Number(d.avgIkm || 0).toFixed(2) + ' / 100</p></div>' +
+            '<span class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-extrabold">Mutu ' + escHtml(d.mutuGrade) + ' (' + escHtml(d.mutuLabel) + ')</span>' +
+          '</div>' +
+          '<div class="grid grid-cols-2 gap-2 text-xs">' +
+            '<div class="p-2.5 rounded-xl border ' + (d.mutuGrade === "A" ? "bg-emerald-50 border-emerald-400 font-bold" : "bg-white border-slate-200") + '">Mutu A (Sangat Baik): 88,31 – 100</div>' +
+            '<div class="p-2.5 rounded-xl border ' + (d.mutuGrade === "B" ? "bg-sky-50 border-sky-400 font-bold" : "bg-white border-slate-200") + '">Mutu B (Baik): 76,61 – 88,30</div>' +
+            '<div class="p-2.5 rounded-xl border ' + (d.mutuGrade === "C" ? "bg-amber-50 border-amber-400 font-bold" : "bg-white border-slate-200") + '">Mutu C (Kurang Baik): 65,00 – 76,60</div>' +
+            '<div class="p-2.5 rounded-xl border ' + (d.mutuGrade === "D" ? "bg-rose-50 border-rose-400 font-bold" : "bg-white border-slate-200") + '">Mutu D (Tidak Baik): 25,00 – 64,99</div>' +
+          '</div>';
+        showDetailModal("Standar Nasional IKM", "Indeks Kepuasan Masyarakat", html);
+      } else if (type === "kepuasan") {
+        const html =
+          '<div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-center"><p class="text-4xl font-extrabold text-emerald-700">' + escHtml(d.kepuasanRate) + '%</p><p class="text-xs text-emerald-800 font-semibold mt-1">Pasien menyatakan Puas / Sangat Puas dari ' + Number(d.totalResponden || 0).toLocaleString("id-ID") + ' responden</p></div>' +
+          '<div class="space-y-2">' + (d.top3Highlights || []).map(function (t, i) { return '<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"><span><strong>#' + (i + 1) + ' ' + escHtml(t.publicLabel) + '</strong></span><strong class="text-emerald-700">' + escHtml(t.satisfiedPct) + '% Puas</strong></div>'; }).join("") + '</div>';
+        showDetailModal("Detail KPI Kepuasan", "Tingkat Kepuasan Pasien", html);
+      } else if (type === "topUnit") {
+        const html =
+          '<div class="space-y-2">' + (d.unitHighlights || []).slice(0, 5).map(function (u, i) {
+            return '<button type="button" onclick="closeDetailModal(); selectUnitFromLeaderboard(\'' + escHtml(u.unit).replace(/'/g, "\\'") + '\')" class="w-full p-3 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-between text-xs text-left transition"><span><strong>#' + (i + 1) + ' ' + escHtml(u.unit) + '</strong> (' + u.responden + ' responden)</span><strong class="text-emerald-700">IKM ' + Number(u.avgIkm).toFixed(2) + '</strong></button>';
+          }).join("") + '</div>';
+        showDetailModal("Detail Unit Unggulan", "Peringkat Unit Layanan Favorit", html);
+      } else if (type === "keramahan") {
+        const q7 = (d.unsurScores || []).find(function (u) { return u.key === "q7"; });
+        const html =
+          '<div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 text-center"><p class="text-4xl font-extrabold text-sky-700">' + escHtml(d.keramahanRate) + '%</p><p class="text-xs text-sky-900 font-semibold mt-1">Apresiasi sikap ramah, sopan, dan empati petugas medis</p></div>' +
+          (q7 ? '<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1"><p>📋 <strong>Unsur:</strong> ' + escHtml(q7.code) + ' — ' + escHtml(q7.label) + '</p><p>⭐ <strong>Skor:</strong> ' + Number(q7.avgScore).toFixed(2) + ' / 4.00 (IKM: ' + Number(q7.ikmScore).toFixed(2) + ')</p></div>' : '');
+        showDetailModal("Detail KPI Perilaku Staf", "Indeks Keramahan Tenaga Medis", html);
+      }
+    }
+
+    // =====================================================================
+    // VIDEO PRESENTASI ANALISIS & PROMOSI (TANPA API AI)
+    // =====================================================================
+    function openAiModal(topic) {
+      document.getElementById("aiScopeLabel").textContent = currentUnit === "ALL" ? "Semua Unit Layanan" : currentUnit;
+      document.getElementById("aiModal").classList.remove("hidden");
+      if (window.lucide) lucide.createIcons();
+      runAiAnalysis(topic || "executive", "");
+    }
+
+    function closeAiModal() {
+      stopVideoPlayback();
+      stopVoice();
+      document.getElementById("aiModal").classList.add("hidden");
+    }
+
+    function submitCustomAi(e) {
+      e.preventDefault();
+      const inp = document.getElementById("aiCustomInput");
+      const q = inp ? inp.value.trim() : "";
+      if (!q) return;
+      runAiAnalysis("custom", q);
+    }
+
+    function stopVoice() {
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+    }
+
+    function speakText(text) {
+      if (!voiceEnabled || !window.speechSynthesis || !text) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "id-ID";
+        u.rate = 1.02;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function toggleVoiceNarration() {
+      voiceEnabled = !voiceEnabled;
+      const lbl = document.getElementById("voiceLabel");
+      const ico = document.getElementById("voiceIcon");
+      if (lbl) lbl.textContent = voiceEnabled ? "Suara Narator: Aktif" : "Suara Narator: Mati";
+      if (ico) ico.setAttribute("data-lucide", voiceEnabled ? "volume-2" : "volume-x");
+      if (window.lucide) lucide.createIcons();
+      if (!voiceEnabled) stopVoice();
+      else if (videoScenes[videoIdx]) speakText(videoScenes[videoIdx].speech);
+    }
+
+    function animateCounter(el, target, decimals, suffix) {
+      if (!el) return;
+      const start = performance.now();
+      const dur = 900;
+      function tick(now) {
+        const p = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const val = (target * eased).toFixed(decimals);
+        el.textContent = val + (suffix || "");
+        if (p < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function buildVideoScenes(res) {
+      const m = (res && res.metricsSnapshot) ? res.metricsSnapshot : {
+        ikm: currentData ? currentData.avgIkm : 0,
+        mutuGrade: currentData ? currentData.mutuGrade : "-",
+        mutuLabel: currentData ? currentData.mutuLabel : "-",
+        kepuasanRate: currentData ? currentData.kepuasanRate : 0,
+        keramahanRate: currentData ? currentData.keramahanRate : 0,
+        responden: currentData ? currentData.totalResponden : 0,
+        gapToA: Number(Math.max(0, 88.31 - (currentData ? currentData.avgIkm : 0)).toFixed(2)),
+        trendDelta: 0,
+        topUnitName: currentData && currentData.topUnit ? currentData.topUnit.unit : "-",
+        topUnitIkm: currentData && currentData.topUnit ? currentData.topUnit.avgIkm : 0
+      };
+      const strengths = Array.isArray(res && res.strengths) ? res.strengths : [];
+      const recs = Array.isArray(res && res.recommendations) ? res.recommendations : [];
+      const pctTo100 = Math.min(100, Math.max(0, Number(m.ikm || 0)));
+
+      return [
+        {
+          speech: (res.headline || "") + ". " + (res.narrative || ""),
+          html:
+            '<div class="scene-enter space-y-3">' +
+              '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                '<span class="px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] text-[11px] font-extrabold uppercase">Adegan 1 • Sorotan Utama</span>' +
+                '<span class="text-xs font-bold text-emerald-300">' + Number(m.responden || 0).toLocaleString("id-ID") + ' Responden Terverifikasi</span>' +
+              '</div>' +
+              '<div class="flex items-end gap-4">' +
+                '<div><span id="vAnimIkm" class="text-4xl sm:text-5xl font-extrabold text-white">0.00</span><span class="text-xs text-slate-300 ml-1">/100</span></div>' +
+                '<div class="pb-1"><span class="px-3 py-1 rounded-xl bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold">MUTU ' + escHtml(m.mutuGrade) + ' (' + escHtml(m.mutuLabel) + ')</span></div>' +
+              '</div>' +
+              '<div class="space-y-1">' +
+                '<div class="flex justify-between text-[10px] text-slate-300 font-semibold"><span>Capaian IKM Saat Ini</span><span>Target Mutu A: 88,31</span></div>' +
+                '<div class="w-full h-2.5 rounded-full bg-white/15 overflow-hidden relative">' +
+                  '<div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-[#D4AF37] transition-all duration-1000" style="width:' + pctTo100 + '%"></div>' +
+                '</div>' +
+              '</div>' +
+              '<p class="text-xs sm:text-sm text-slate-100 leading-relaxed">' + escHtml(res.narrative || "") + '</p>' +
+            '</div>',
+          onMount: function () {
+            animateCounter(document.getElementById("vAnimIkm"), Number(m.ikm || 0), 2, "");
+          }
+        },
+        {
+          speech: "Kekuatan utama pelayanan RSUD Aeramo. " + strengths.join(". "),
+          html:
+            '<div class="scene-enter space-y-3">' +
+              '<span class="inline-block px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold uppercase">Adegan 2 • Bukti Kepuasan Masyarakat</span>' +
+              '<h5 class="font-editorial text-lg sm:text-xl font-extrabold text-white">' + escHtml(res.headline || "Kekuatan Layanan") + '</h5>' +
+              '<div class="space-y-2">' +
+                (strengths.length ? strengths : ["Pelayanan prima berstandar PermenPAN-RB No. 14/2017."]).map(function (st, i) {
+                  return '<div class="card-pop p-2.5 rounded-xl bg-white/10 border border-emerald-400/30 text-xs text-white flex items-start gap-2" style="animation-delay:' + (i * 180) + 'ms">' +
+                    '<span class="text-emerald-300 font-extrabold">✓</span><span>' + escHtml(st) + '</span></div>';
+                }).join("") +
+              '</div>' +
+            '</div>'
+        },
+        {
+          speech: "Rekomendasi strategis dan akselerasi menuju Mutu A. " + recs.join(". "),
+          html:
+            '<div class="scene-enter space-y-3">' +
+              '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                '<span class="px-2.5 py-1 rounded-lg bg-sky-500/25 border border-sky-400/40 text-sky-200 text-[11px] font-extrabold uppercase">Adegan 3 • Langkah Strategis Mutu</span>' +
+                (m.topUnitName && m.topUnitName !== "-" ? '<span class="text-[11px] font-bold text-[#D4AF37]">🏆 Favorit: ' + escHtml(m.topUnitName) + ' (' + Number(m.topUnitIkm).toFixed(2) + ')</span>' : '') +
+              '</div>' +
+              '<div class="space-y-2">' +
+                (recs.length ? recs : ["Teruskan inovasi layanan digital dan kenyamanan fasilitas pasien."]).map(function (rc, i) {
+                  return '<div class="card-pop p-2.5 rounded-xl bg-white/10 border border-[#D4AF37]/40 text-xs text-slate-100 flex items-start gap-2" style="animation-delay:' + (i * 180) + 'ms">' +
+                    '<span class="text-[#D4AF37] font-extrabold">➜</span><span>' + escHtml(rc) + '</span></div>';
+                }).join("") +
+              '</div>' +
+            '</div>'
+        },
+        {
+          speech: "RSUD Aeramo, kebanggaan masyarakat Kabupaten Nagekeo. Tingkat kepuasan mencapai " + m.kepuasanRate + " persen, dan keramahan tenaga medis " + m.keramahanRate + " persen.",
+          html:
+            '<div class="scene-enter space-y-3">' +
+              '<span class="inline-block px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#071529] text-[11px] font-extrabold uppercase">Adegan 4 • Promosi RSUD Aeramo Nagekeo</span>' +
+              '<h5 class="font-editorial text-lg sm:text-xl font-extrabold text-white">Melayani dengan Hati, Kebanggaan Masyarakat Nagekeo</h5>' +
+              '<div class="grid grid-cols-3 gap-2 text-center">' +
+                '<div class="card-pop p-2.5 rounded-xl bg-white/10 border border-white/15" style="animation-delay:80ms"><p id="vPromoKep" class="text-xl font-extrabold text-emerald-300">0%</p><p class="text-[10px] text-slate-200">Pasien Puas</p></div>' +
+                '<div class="card-pop p-2.5 rounded-xl bg-white/10 border border-white/15" style="animation-delay:220ms"><p id="vPromoRam" class="text-xl font-extrabold text-[#D4AF37]">0%</p><p class="text-[10px] text-slate-200">Staf Ramah</p></div>' +
+                '<div class="card-pop p-2.5 rounded-xl bg-white/10 border border-white/15" style="animation-delay:360ms"><p class="text-xl font-extrabold text-sky-300">' + Number(m.responden || 0).toLocaleString("id-ID") + '</p><p class="text-[10px] text-slate-200">Suara Nyata</p></div>' +
+              '</div>' +
+              '<p class="text-xs text-emerald-100 leading-relaxed">RSUD Aeramo berkomitmen menghadirkan layanan medis profesional, biaya transparan, dan transformasi digital terbuka demi kesehatan masyarakat Kabupaten Nagekeo.</p>' +
+            '</div>',
+          onMount: function () {
+            animateCounter(document.getElementById("vPromoKep"), Number(m.kepuasanRate || 0), 0, "%");
+            animateCounter(document.getElementById("vPromoRam"), Number(m.keramahanRate || 0), 0, "%");
+          }
+        }
+      ];
+    }
+
+    function renderVideoScene(idx) {
+      if (!videoScenes.length) return;
+      videoIdx = (idx + videoScenes.length) % videoScenes.length;
+      const sc = videoScenes[videoIdx];
+      const stage = document.getElementById("videoSlideStage");
+      const ind = document.getElementById("videoSceneIndicator");
+      if (stage) stage.innerHTML = sc.html;
+      if (ind) ind.textContent = "Adegan " + (videoIdx + 1) + " / " + videoScenes.length;
+
+      for (let i = 0; i < 4; i++) {
+        const bar = document.getElementById("vProg" + i);
+        if (bar) bar.style.width = i < videoIdx ? "100%" : "0%";
+      }
+      if (typeof sc.onMount === "function") sc.onMount();
+      speakText(sc.speech);
+      sceneStartTs = performance.now();
+    }
+
+    function stopVideoPlayback() {
+      if (videoRaf) { cancelAnimationFrame(videoRaf); videoRaf = null; }
+    }
+
+    function startVideoLoop() {
+      stopVideoPlayback();
+      sceneStartTs = performance.now();
+      function tick(now) {
+        if (!videoPlaying) return;
+        const elapsed = now - sceneStartTs;
+        const pct = Math.min(100, (elapsed / SCENE_DURATION_MS) * 100);
+        const bar = document.getElementById("vProg" + videoIdx);
+        if (bar) bar.style.width = pct + "%";
+        if (elapsed >= SCENE_DURATION_MS) {
+          renderVideoScene(videoIdx + 1);
+        }
+        videoRaf = requestAnimationFrame(tick);
+      }
+      videoRaf = requestAnimationFrame(tick);
+    }
+
+    function updatePlayPauseUi() {
+      const btn = document.getElementById("btnVideoPlayPause");
+      const eq = document.getElementById("videoEq");
+      if (btn) {
+        btn.innerHTML = videoPlaying
+          ? '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>Jeda</span>'
+          : '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Putar</span>';
+        if (window.lucide) lucide.createIcons();
+      }
+      if (eq) {
+        if (videoPlaying) eq.classList.remove("eq-paused");
+        else eq.classList.add("eq-paused");
+      }
+    }
+
+    function toggleVideoPlay() {
+      videoPlaying = !videoPlaying;
+      updatePlayPauseUi();
+      if (videoPlaying) startVideoLoop();
+      else { stopVideoPlayback(); stopVoice(); }
+    }
+
+    function jumpVideoScene(idx) {
+      renderVideoScene(idx);
+      if (videoPlaying) startVideoLoop();
+    }
+    function prevVideoScene() { jumpVideoScene(videoIdx - 1); }
+    function nextVideoScene() { jumpVideoScene(videoIdx + 1); }
+
+    function renderAiResult(res, startSceneIdx) {
+      const badge = document.getElementById("aiModeBadge");
+      const box = document.getElementById("aiResultBody");
+      if (badge) badge.textContent = (res && res.mode) ? res.mode : "Smart Engine SISEKAR";
+
+      const strengths = Array.isArray(res && res.strengths) ? res.strengths : [];
+      const recs = Array.isArray(res && res.recommendations) ? res.recommendations : [];
+
+      box.innerHTML =
+        '<div class="p-3.5 rounded-2xl bg-[#0B1F3A]/5 border border-[#0B1F3A]/15 space-y-1.5">' +
+          '<h5 class="font-editorial text-base font-extrabold text-[#0B1F3A]">' + escHtml((res && res.headline) || "Ringkasan Analisis") + '</h5>' +
+          '<p class="text-xs sm:text-sm text-slate-700 leading-relaxed">' + escHtml((res && res.narrative) || "-") + '</p>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
+          (strengths.length ? (
+            '<div class="space-y-1.5">' +
+              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">✅ Kekuatan Utama</p>' +
+              strengths.map(function (s) { return '<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">' + escHtml(s) + '</div>'; }).join("") +
+            '</div>'
+          ) : '') +
+          (recs.length ? (
+            '<div class="space-y-1.5">' +
+              '<p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">🎯 Rekomendasi & Promosi</p>' +
+              recs.map(function (r) { return '<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">' + escHtml(r) + '</div>'; }).join("") +
+            '</div>'
+          ) : '') +
+        '</div>';
+
+      videoScenes = buildVideoScenes(res);
+      videoPlaying = true;
+      updatePlayPauseUi();
+      renderVideoScene(startSceneIdx || 0);
+      startVideoLoop();
+    }
+
+    function runAiAnalysis(topic, customQ) {
+      const box = document.getElementById("aiResultBody");
+      const stage = document.getElementById("videoSlideStage");
+      const btn = document.getElementById("aiSubmitBtn");
+      const cacheKey = "v2|" + currentUnit + "|" + topic + "|" + (customQ || "");
+      const initialScene = topic === "promo" ? 3 : 0;
+
+      if (aiClientCache[cacheKey]) {
+        renderAiResult(aiClientCache[cacheKey], initialScene);
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      if (stage) stage.innerHTML = '<div class="p-4 rounded-2xl glass-card text-xs text-slate-200 animate-pulse">Menyiapkan paparan video analisis & promosi...</div>';
+      box.innerHTML = '<div class="space-y-2 py-2"><div class="h-5 w-2/3 rounded-lg skeleton"></div><div class="h-16 w-full rounded-xl skeleton"></div></div>';
+
+      if (typeof google !== "undefined" && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function (res) {
+            if (btn) btn.disabled = false;
+            aiClientCache[cacheKey] = res;
+            renderAiResult(res, initialScene);
+          })
+          .withFailureHandler(function (err) {
+            if (btn) btn.disabled = false;
+            box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">Gagal memuat analisis: ' + escHtml(err && err.message ? err.message : err) + '</div>';
+          })
+          .askPublicSekarAi(currentUnit, topic, customQ || "");
+      } else {
+        if (btn) btn.disabled = false;
+        box.innerHTML = '<div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">Mode presentasi aktif saat dibuka melalui URL Web App Google Apps Script.</div>';
+      }
+    }
+
+    function printExecutiveSummary() {
+      const scopeName = currentUnit === "ALL" ? "Semua Unit Layanan" : currentUnit;
+      document.getElementById("printScopeLabel").textContent = scopeName;
+      document.getElementById("printDateLabel").textContent = new Date().toLocaleString("id-ID");
+      window.print();
+    }
+  </script>
+</body>
+</html>
