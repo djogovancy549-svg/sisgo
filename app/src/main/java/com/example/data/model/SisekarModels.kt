@@ -400,10 +400,11 @@ data class PortalConnectionConfig(
     companion object {
         val LEGACY_GAS_WEB_APP_URLS = setOf(
             "https://script.google.com/macros/s/AKfycbwJkdWP7q89QwlZIe7gFwv0b9YmGkd4XgcB00pqy1yesJ-L_KPxTeTJyDLVvItXdvlMzw/exec",
-            "https://script.google.com/macros/s/AKfycbxhD0znpidXXHvMGZ5WFfq4Yqj6DieXMJPulwOOlVvltHaU_W8JIVSvAHGmIaMMGdAurw/exec"
+            "https://script.google.com/macros/s/AKfycbxhD0znpidXXHvMGZ5WFfq4Yqj6DieXMJPulwOOlVvltHaU_W8JIVSvAHGmIaMMGdAurw/exec",
+            "https://script.google.com/macros/s/AKfycbwnK3g5RcdRH9EUxTxpDV8CLHDZR_i-8ET9Mt0NdHOOWTTYy3f9yF94gXUNZZFGy4sC9A/exec"
         )
         const val DEFAULT_GAS_WEB_APP_URL =
-            "https://script.google.com/macros/s/AKfycbwnK3g5RcdRH9EUxTxpDV8CLHDZR_i-8ET9Mt0NdHOOWTTYy3f9yF94gXUNZZFGy4sC9A/exec"
+            "https://script.google.com/macros/s/AKfycbyZqrid7BaUDZH8eYZ78AkAXKqQM0d7oksvEeMehUkZO6LajKCHwGxZ4TJFtonhZaieeA/exec"
         const val DEFAULT_WORKER_URL = "https://public-sisekar.cvebi.workers.dev"
         const val DEFAULT_PROJECT_ID = "RSUD_AERAMO_SISEKAR"
         const val RSUD_LOGO_URL = "https://drive.google.com/thumbnail?id=150MyTqbMGNWB8oNbs8zfS9R9oTDpDv91"
